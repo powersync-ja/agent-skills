@@ -2,7 +2,7 @@
 name: powersync-service
 description: PowerSync Service configuration — self-hosting, Docker, Kubernetes, Helm, source database setup, bucket storage, authentication, and PowerSync Cloud
 metadata:
-  tags: exit_on_error, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, high-availability, disaster-recovery, standby-instance, failover
+  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, high-availability, standby, standby-instance, disaster-recovery, failover
 ---
 
 # PowerSync Service
@@ -240,6 +240,15 @@ Additional options for this configuration:
 
 For the full self-hosted setup — bucket creation, permissions, and lifecycle rules — follow the [S3 setup guide](https://docs.powersync.com/sync/advanced/storage-version-4#self-hosted-s3-setup).
 
+#### MongoDB Storage: `replication_batch_size`
+
+If replication on MongoDB bucket storage needs tuning, set `storage.replication_batch_size` to `small`, `medium` (default), or `large`. It applies to all MongoDB storage versions. Available since Service 1.29.0.
+
+- If memory is constrained, use `small`.
+- If throughput matters more than memory, use `large`. It doubles the `medium` batch targets, which allows more operations per transaction and fewer storage round trips, at the cost of higher memory use and larger transactions.
+
+The targets are estimates, not hard memory or transaction size limits.
+
 #### Storage Version Default
 
 Since Service v1.27.0, the default storage version is 4 for MongoDB bucket storage and 2 for Postgres bucket storage. To override, set `storage.default_storage_version` (available since Service v1.26.0). Even numbers are stable; odd numbers are experimental:
@@ -250,6 +259,10 @@ storage:
 ```
 
 Set this to pin a storage version, prepare for a Service downgrade, or delay a storage format upgrade.
+
+#### MongoDB Storage: `stats_read_preference`
+
+If the user asks about read preference for MongoDB storage statistics, set `storage.stats_read_preference` to `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred`, or `nearest`. It applies to collection storage statistics reads. If unset, MongoDB driver defaults are used. Available since Service 1.28.2. Most self-hosted deployments do not need it.
 
 #### Invalid Sync Config: `sync_config.exit_on_error`
 
@@ -351,6 +364,8 @@ This is required by PowerSync and can be configured in two different ways. This 
 |-----------------|--------------------------------------------------------------------------------------------------------------|
 | MongoDB         | [MongoDB Storage](https://docs.powersync.com/configuration/powersync-service/self-hosted-instances#mongodb-storage) |
 | Postgres        | [Postgres Storage](https://docs.powersync.com/configuration/powersync-service/self-hosted-instances#postgres-storage) |
+
+If the deployment needs higher scale or performance, prefer MongoDB bucket storage, which is currently better performance-optimized than Postgres.
 
 ### Client Authentication
 
@@ -506,6 +521,8 @@ db.createUser({
 // Change streams are used automatically
 ```
 
+If Sync Streams use collections from other databases in the same cluster (prefixed with the database name), `read` on each database is not enough. Grant `readAnyDatabase@admin` on the cluster, otherwise replication fails with `PSYNC_S1346` (`not authorized on admin to execute command`). With `post_images: auto_configure`, also grant `dbAdmin` on each additional database, or enable `changeStreamPreAndPostImages` on those collections yourself.
+
 ### Azure DocumentDB (Cosmos DB for MongoDB vCore)
 
 > **Experimental.** Azure DocumentDB support is experimental; APIs and behavior may change, and it is not yet covered by SLAs. See [Feature Status](https://docs.powersync.com/resources/feature-status) for production-readiness details.
@@ -553,6 +570,8 @@ GRANT REPLICATION SLAVE, REPLICATION CLIENT, RELOAD ON *.* TO 'powersync'@'%';
 GRANT SELECT ON your_database.* TO 'powersync'@'%';
 FLUSH PRIVILEGES;
 ```
+
+If Sync Streams use tables from other databases on the same server (prefixed with the database name), grant `SELECT` on each of those databases too. Without it, initial replication skips their tables and replication later stops with `Insufficient permissions to access [<database>.<table>]`. If you limit the binlog (`binlog-do-db`), keep every database your Sync Streams use in it, otherwise their tables stop updating after initial replication.
 
 ### SQL Server (MSSQL) Quick Start
 

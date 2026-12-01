@@ -2,7 +2,7 @@
 name: custom-backend
 description: Building a custom backend for PowerSync — server-side API for uploadData, custom JWT auth, JWKS endpoints, and client-side authenticator and mutation uploader
 metadata:
-  tags: backend, custom, jwt, auth, express, fastify, uploadData, api, non-supabase
+  tags: backend, custom, jwt, auth, express, fastify, uploadData, api, non-supabase, write-path, write-endpoint, dead-letter-queue, reference-write-implementation
 ---
 
 # Custom Backend for PowerSync
@@ -28,6 +28,9 @@ For **service.yaml configuration** (Cloud or self-hosted templates), see `refere
 | [App Backend Setup](https://docs.powersync.com/configuration/app-backend/setup.md)                             | Overview of setting up the app backend for PowerSync.      |
 | [Client-Side Integration](https://docs.powersync.com/configuration/app-backend/client-side-integration.md)     | Client-side authentication and uploads.                    |
 | [Writing Client-Side Changes](https://docs.powersync.com/usage/writing-client-side-changes-to-your-backend.md) | Detailed guide on the upload queue and backend write flow. |
+| [Write Path Overview](https://docs.powersync.com/handling-writes/write-path/overview.md)                      | Pick a write endpoint setup: existing API, Supabase, or the reference write implementation. |
+| [Write Path Concepts](https://docs.powersync.com/handling-writes/write-path/concepts.md)                       | Authenticating writes, retryable errors, rejected writes, and blocked transactions.   |
+| [Reference Write Implementation](https://docs.powersync.com/handling-writes/write-path/reference-write-implementation.md) | Reference write API and connector to adopt or rebuild in another stack.        |
 | [Custom Auth](https://docs.powersync.com/configuration/auth/custom.md)                                         | JWT auth setup for non-Supabase backends.                  |
 | [Development Tokens](https://docs.powersync.com/configuration/auth/development-tokens.md)                      | Generate tokens for local development and testing.         |
 
@@ -45,6 +48,13 @@ PowerSync Service <-------------- CDC / logical replication ---|
 ```
 
 Key rule: **client writes never go through PowerSync**. The upload queue sends writes to YOUR backend API. PowerSync only handles the read/sync path.
+
+Write endpoint rules (see Write Path Concepts):
+
+- If the app uses JWTs, verify the same JWT that `fetchCredentials()` returns in the write endpoint, and accept the audience your PowerSync instance uses. PowerSync does not authenticate or authorize writes.
+- Store each write in the source database before responding. If writes must be applied asynchronously, use Custom Write Checkpoints instead of queueing silently.
+- Make writes safe to repeat: a retry resends the whole transaction, including changes already applied.
+- For a write that will never be applied, return a 2xx with the reason (optionally store it in a dead-letter table) so `uploadData()` calls `complete()`; throw only for retryable errors.
 
 > **Convex exception:** If the source database is Convex, `uploadData()` calls Convex mutations directly — no intermediate REST API is required for the write path. If using Convex Auth tokens for PowerSync client authentication, configure `client_auth.audience: [convex]` in `service.yaml`. See `references/powersync-service.md` § "Convex Quick Start".
 
@@ -178,6 +188,7 @@ The client's `uploadData()` sends pending writes to your backend API. Your backe
 If the operator asks how PowerSync resolves write conflicts, do not describe a built-in default. PowerSync is unopinionated: the upload queue is an ordered log of client mutations that must be drained sequentially against endpoints the developer implements, and the app backend decides how those mutations are applied to the source database. PowerSync then replicates the resulting state back to clients. This is server-authoritative reconciliation.
 
 - If the backend applies incoming column values directly (the simple `INSERT ... ON CONFLICT DO UPDATE` and bare `UPDATE ... SET` pattern shown below), the observed system behavior is per-field last-write-wins (LWW), because `PATCH` operations carry only changed columns.
+- If a column must be applied as a change rather than a replacement (for example inventory quantity), the upload queue only records the new value. Enable previous-value tracking on that table (`trackPrevious` in JS, `trackPreviousValues` in other SDKs) and compute the delta in `uploadData()` (`op.opData.quantity - op.previousValues.quantity`), then have the backend add the delta to the current value.
 - If the operator needs anything richer (merge rules, per-field precedence, CRDTs, reject-on-conflict), that logic lives in the backend upload handler, not in PowerSync. See [Handling Update Conflicts](https://docs.powersync.com/handling-writes/handling-update-conflicts.md) and [Custom Conflict Resolution](https://docs.powersync.com/handling-writes/custom-conflict-resolution.md).
 
 ### Request/Response Contract
@@ -405,7 +416,7 @@ await db.connect({
 });
 ```
 
-Backend auth failures must refresh credentials and retry, leaving the transaction pending. Preserve the backend’s validation/error acknowledgement contract above. For .NET and older SDKs that cannot upgrade, use their supported combined connector interface; new supported integrations must use separate authentication and uploads.
+Backend auth failures must refresh credentials and retry, leaving the transaction pending. Preserve the backend’s validation/error acknowledgement contract above. For older SDKs that cannot upgrade, use their supported combined connector interface; new supported integrations must use separate authentication and uploads.
 
 ## Common Pitfalls
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.7](https://github.com/powersync-ja/agent-skills/compare/v1.6.6...v1.6.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* sync from docs, add multiple database prefixes for MySQL and MongoDB (powersync-docs [#808](https://github.com/powersync-ja/agent-skills/issues/808)) ([#162](https://github.com/powersync-ja/agent-skills/issues/162)) ([9bf3648](https://github.com/powersync-ja/agent-skills/commit/9bf36489734787860b4340a0ad6aa5f814b83dd2))
+* sync from docs, correct .NET API reference link (powersync-docs [#804](https://github.com/powersync-ja/agent-skills/issues/804)) ([#158](https://github.com/powersync-ja/agent-skills/issues/158)) ([001139c](https://github.com/powersync-ja/agent-skills/commit/001139cb3bf9a54bfa59fd3298e7f2e02a125faf))
+* sync from docs, correct Terraform state note and add web encryption key (powersync-docs [#806](https://github.com/powersync-ja/agent-skills/issues/806)) ([#161](https://github.com/powersync-ja/agent-skills/issues/161)) ([faf44c5](https://github.com/powersync-ja/agent-skills/commit/faf44c5b4ca8d14ebcad548531fb5fa6ecfb4e67))
+* sync from docs, expand PSYNC_S4106 causes and fixes (powersync-docs [#784](https://github.com/powersync-ja/agent-skills/issues/784)) ([#151](https://github.com/powersync-ja/agent-skills/issues/151)) ([32357d3](https://github.com/powersync-ja/agent-skills/commit/32357d3dc5dcfb492e9b73ab8cdb165895a73637))
+* sync from docs, update .NET SDK guidance for v1 (powersync-docs [#779](https://github.com/powersync-ja/agent-skills/issues/779)) ([#157](https://github.com/powersync-ja/agent-skills/issues/157)) ([efb1baa](https://github.com/powersync-ja/agent-skills/commit/efb1baa1e7f11e706089b11b1862ab5e53ca5338))
+* sync from docs, use trackPrevious in JS and add delta upload guidance (powersync-docs [#798](https://github.com/powersync-ja/agent-skills/issues/798)) ([#164](https://github.com/powersync-ja/agent-skills/issues/164)) ([66c6507](https://github.com/powersync-ja/agent-skills/commit/66c6507210cfca4eec972cf497664a79e3cf3660))
+
 ## [1.6.6](https://github.com/powersync-ja/agent-skills/compare/v1.6.5...v1.6.6) (2026-11-11)
 
 

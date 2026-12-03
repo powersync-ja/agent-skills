@@ -217,6 +217,18 @@ replication:
       snapshot_socket_timeout: 120
 ```
 
+#### Postgres: Slot Failover
+
+If the user needs Postgres to sync PowerSync's logical replication slots to physical standbys, set `slot_failover: true` on the connection (default `false`, available since Service v1.29.0). It requires Postgres 17 or later with the cluster configured for logical replication failover (including `synchronized_standby_slots`). It only affects slots the Service creates after you enable it. If the source does not support it, replication fails with `PSYNC_S1147`; remove the option unless `synchronized_standby_slots` is configured.
+
+```yaml
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      slot_failover: true
+```
+
 #### S3 Object Storage
 
 To offload larger blocks of bucket data to Amazon S3 or an S3-compatible object store instead of MongoDB, configure `storage.object_storage` (requires Service v1.26.0 and storage version 4, the default for MongoDB bucket storage since Service v1.27.0). Sync Configs on version 2 keep all data in MongoDB even when this is configured. If `access_key_id` and `secret_access_key` are omitted, PowerSync uses credentials available to the process (such as an IAM role); for S3-compatible providers, also set `endpoint` and `force_path_style: true`.

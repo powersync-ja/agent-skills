@@ -14,7 +14,7 @@ Raw tables let PowerSync sync data directly into native SQLite tables you define
 ## Table of Contents
 - [When to Use](#when-to-use-raw-tables)
 - [SDK Availability](#sdk-availability)
-- [Managed Tables (Alpha)](#managed-tables-alpha)
+- [Managed Tables (Beta)](#managed-tables-beta)
 - [Defining Raw Tables](#defining-raw-tables) (Inferred vs Explicit)
 - [Triggers for Local Writes](#triggers-for-local-writes) (Inferred vs Explicit)
 - [Local-Only Columns](#local-only-columns)
@@ -46,11 +46,11 @@ Raw tables let PowerSync sync data directly into native SQLite tables you define
 
 If faster queries are the only reason to leave the default JSON-backed views, use managed tables instead of raw tables. If the project needs foreign keys, custom triggers, expression indexes, or a library that owns the schema (for example Room), use raw tables.
 
-## Managed Tables (Alpha)
+## Managed Tables (Beta)
 
 > Load this section only when the user reports slow queries that read many rows (filter, sort, aggregate) on a client-side table.
 
-A managed table stores rows in a SQLite table with one column per schema column. PowerSync still creates and migrates it and records local writes in the upload queue. Queries read columns directly instead of decoding JSON. The API is alpha and may change.
+A managed table stores rows in a SQLite table with one column per schema column. PowerSync still creates and migrates it and records local writes in the upload queue. Queries read columns directly instead of decoding JSON.
 
 Set `direct` on the table definition. Choose the type per table, so one schema can mix managed views (default), managed tables, and raw tables.
 

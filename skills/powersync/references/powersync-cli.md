@@ -48,6 +48,7 @@ These commands change Cloud state or local config. On an existing project, do no
 | `powersync deploy` | Pushes `service.yaml` + `sync-config.yaml` to the linked instance | Confirm instance id and that the operator authorized deploying both files. If only sync streams changed, prefer `powersync deploy sync-config`. |
 | `powersync deploy service-config` | Replaces service config (replication, storage, auth) on the linked instance | Service-config edits are out-of-scope by default — get explicit operator authorization in this conversation before running. |
 | `powersync deploy sync-config` | Replaces sync config on the linked instance | Confirm instance id + environment (dev/staging/prod) before running. Never deploy to a production instance the operator has not approved. |
+| `powersync generate token --subject=user-123 --claim=tenant_id=acme` | Generate a development JWT with extra claims (repeat `--claim` per claim) |
 | `powersync destroy --confirm=yes` | Permanently destroys the linked Cloud instance | Always require explicit, in-conversation confirmation naming the instance. Treat as one-shot authorization. |
 | `powersync stop --confirm=yes` | Stops the linked Cloud instance (clients lose sync) | Same as `destroy` — confirm instance and that the operator accepts downtime. |
 | `powersync compact` | Triggers bucket compacting on the linked Cloud instance; polls until complete | Confirm Cloud instance id and environment before running. Default 30-min timeout; pass `--timeout=<minutes>` to override, or `--timeout=0` to wait indefinitely. |
@@ -564,6 +565,14 @@ For full usage and flags, run `powersync --help` or `powersync <command> --help`
 powersync generate token --subject=user-test-1
 # Copy the token output and return it from `Authenticator.resolveCredentials()`
 ```
+
+If the Sync Streams read claims besides the user ID (for example `auth.parameter('tenant_id')`), add a `--claim` flag for each claim; otherwise the client can sync different data than the user's own devices. This works on Cloud and self-hosted.
+
+```bash
+powersync generate token --subject=test-user --claim=tenant_id=acme --claim=roles='["admin"]'
+```
+
+The CLI reads each claim value as JSON when it can, so `42` becomes a number and `["admin"]` an array. If a Sync Stream compares the claim with a text column, quote the value: `--claim=code='"42"'`. A development token always sets `sub`, `iss`, `aud`, `iat` and `exp` itself, so do not pass these as claims (`--subject` becomes `sub`).
 
 Dev tokens are for development only. In production, the authenticator must return a real JWT from your auth provider.
 

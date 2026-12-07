@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.6.7](https://github.com/powersync-ja/agent-skills/compare/v1.6.6...v1.6.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* sync from docs, add multiple database prefixes for MySQL and MongoDB (powersync-docs [#808](https://github.com/powersync-ja/agent-skills/issues/808)) ([#162](https://github.com/powersync-ja/agent-skills/issues/162)) ([9bf3648](https://github.com/powersync-ja/agent-skills/commit/9bf36489734787860b4340a0ad6aa5f814b83dd2))
+* sync from docs, correct .NET API reference link (powersync-docs [#804](https://github.com/powersync-ja/agent-skills/issues/804)) ([#158](https://github.com/powersync-ja/agent-skills/issues/158)) ([001139c](https://github.com/powersync-ja/agent-skills/commit/001139cb3bf9a54bfa59fd3298e7f2e02a125faf))
+* sync from docs, correct Terraform state note and add web encryption key (powersync-docs [#806](https://github.com/powersync-ja/agent-skills/issues/806)) ([#161](https://github.com/powersync-ja/agent-skills/issues/161)) ([faf44c5](https://github.com/powersync-ja/agent-skills/commit/faf44c5b4ca8d14ebcad548531fb5fa6ecfb4e67))
+* sync from docs, expand PSYNC_S4106 causes and fixes (powersync-docs [#784](https://github.com/powersync-ja/agent-skills/issues/784)) ([#151](https://github.com/powersync-ja/agent-skills/issues/151)) ([32357d3](https://github.com/powersync-ja/agent-skills/commit/32357d3dc5dcfb492e9b73ab8cdb165895a73637))
+* sync from docs, update .NET SDK guidance for v1 (powersync-docs [#779](https://github.com/powersync-ja/agent-skills/issues/779)) ([#157](https://github.com/powersync-ja/agent-skills/issues/157)) ([efb1baa](https://github.com/powersync-ja/agent-skills/commit/efb1baa1e7f11e706089b11b1862ab5e53ca5338))
+* sync from docs, use trackPrevious in JS and add delta upload guidance (powersync-docs [#798](https://github.com/powersync-ja/agent-skills/issues/798)) ([#164](https://github.com/powersync-ja/agent-skills/issues/164)) ([66c6507](https://github.com/powersync-ja/agent-skills/commit/66c6507210cfca4eec972cf497664a79e3cf3660))
+
+## [1.6.6](https://github.com/powersync-ja/agent-skills/compare/v1.6.5...v1.6.6) (2026-11-11)
+
+
+### Bug Fixes
+
+* sync from docs, add Aurora connection and Private Endpoint host guidance (powersync-docs [#744](https://github.com/powersync-ja/agent-skills/issues/744)) ([#133](https://github.com/powersync-ja/agent-skills/issues/133)) ([0fb77e5](https://github.com/powersync-ja/agent-skills/commit/0fb77e5b17271873c4b3b0f8e91d5c0bbf79ad29))
+* sync from docs, correct checkpoint request SDK support and docs link (powersync-docs [#722](https://github.com/powersync-ja/agent-skills/issues/722)) ([#128](https://github.com/powersync-ja/agent-skills/issues/128)) ([30b23c2](https://github.com/powersync-ja/agent-skills/commit/30b23c237c13d0d35f961be0390489967b6bf151))
+* sync from docs, correct checkpoint request timeout note (powersync-docs [#738](https://github.com/powersync-ja/agent-skills/issues/738)) ([72fbb77](https://github.com/powersync-ja/agent-skills/commit/72fbb77f86daac33a6f17d8cfea9f456284e8b1b))
+* sync from docs, correct checkpoint request timeout note (powersync-docs [#738](https://github.com/powersync-ja/agent-skills/issues/738)) ([545b44b](https://github.com/powersync-ja/agent-skills/commit/545b44bc9c63ce2a749320040ecf8b4fb63d8d9e))
+* sync from docs, correct Kotlin and Swift transaction examples (powersync-docs [#727](https://github.com/powersync-ja/agent-skills/issues/727)) ([#134](https://github.com/powersync-ja/agent-skills/issues/134)) ([3da87bd](https://github.com/powersync-ja/agent-skills/commit/3da87bd56049613a98e0bf0c3433915e956bfed5))
+* sync from docs, document exit_on_error for invalid Sync Config (powersync-docs [#752](https://github.com/powersync-ja/agent-skills/issues/752)) ([#136](https://github.com/powersync-ja/agent-skills/issues/136)) ([99ef422](https://github.com/powersync-ja/agent-skills/commit/99ef422c7ce59cf8a2a7ba7dd092f4f411153c4b))
+* sync from docs, recommend vfs auto and add SimpleOpfsVFS (powersync-docs [#762](https://github.com/powersync-ja/agent-skills/issues/762)) ([#137](https://github.com/powersync-ja/agent-skills/issues/137)) ([3284fb6](https://github.com/powersync-ja/agent-skills/commit/3284fb63884604c10ef695ad9e0a40da4f5c7588))
+* sync from docs, update Rust SDK to Authenticator and MutationUploader split (powersync-docs [#735](https://github.com/powersync-ja/agent-skills/issues/735)) ([#131](https://github.com/powersync-ja/agent-skills/issues/131)) ([342a675](https://github.com/powersync-ja/agent-skills/commit/342a67536763423225df46fc961d12c81daee0b5))
+
 ## [1.6.5](https://github.com/powersync-ja/agent-skills/compare/v1.6.4...v1.6.5) (2026-11-04)
 
 

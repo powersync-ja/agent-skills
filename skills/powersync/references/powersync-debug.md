@@ -2,7 +2,7 @@
 name: powersync-debug
 description: PowerSync debugging and troubleshooting — sync status, JWT verification, PSYNC error codes, replication lag, and diagnostics tools
 metadata:
-  tags: debugging, troubleshooting, sync-status, jwt, psync-errors, replication-lag, ps-crud, diagnostics, log-reference, close-reason, checkpoint, flushed, sync-stream-started, sync-stream-complete, sync_config_source, service.version
+  tags: debugging, troubleshooting, sync-status, jwt, psync-errors, replication-lag, ps-crud, diagnostics, sync-test, log-reference, close-reason, checkpoint, flushed, sync-stream-started, sync-stream-complete, sync_config_source, service.version
 ---
 
 # PowerSync Debug
@@ -17,7 +17,7 @@ Make sure to understand the [PowerSync Architecture](references/powersync-overvi
 
 Before asking for console logs or editing app code, verify these in order:
 
-1. The PowerSync endpoint URL returned by `fetchCredentials()` is correct (not the backend URL).
+1. The PowerSync endpoint URL passed to `connect()` is correct (not the backend URL).
 2. The PowerSync service has a valid source DB connection.
 3. Sync config was deployed and starts with `config: edition: 3`.
 4. Client auth is configured correctly (Supabase auth, custom JWKS, or other provider).
@@ -51,7 +51,7 @@ Each of the PowerSync Client SDKs have the SyncStatus class that can be used to 
 | Web             | [SyncStatus Class](https://powersync-ja.github.io/powersync-js/web-sdk/classes/SyncStatus)                                                                                                          |
 | React Native    | [SyncStatus Class](https://powersync-ja.github.io/powersync-js/react-native-sdk/classes/SyncStatus)                                                                                                |
 | Node.js         | [SyncStatus Class](https://powersync-ja.github.io/powersync-js/node-sdk/classes/SyncStatus)                                                                                                         |
-| .NET (Alpha)    | [SyncStatus.cs](https://github.com/powersync-ja/powersync-dotnet/blob/main/PowerSync/PowerSync.Common/DB/Crud/SyncStatus.cs)                                   |
+| .NET            | [SyncStatus.cs](https://github.com/powersync-ja/powersync-dotnet/blob/main/PowerSync/PowerSync.Common/DB/Crud/SyncStatus.cs)                                   |
 
 Key fields to check: `connected`, `downloading`, `uploading`, `lastSyncedAt`, `hasSynced`, `downloadError`, `uploadError`.
 
@@ -69,11 +69,11 @@ What to look for: The two sides call for different first responses. `uploadError
 
 What it identifies: Why an app stays stuck on `Syncing...` even though `connect()` returned without throwing.
 
-Why: `connect()` is fire-and-forget. It resolves even when `fetchCredentials()` fails, and the retry loop that follows surfaces only through `SyncStatus`: `downloadError` is set and `connected` stays `false` between retries.
+Why: `connect()` is fire-and-forget. It resolves even when `resolveCredentials()` fails, and the retry loop that follows surfaces only through `SyncStatus`: `downloadError` is set and `connected` stays `false` between retries.
 
 How: Treat `SyncStatus` as the source of truth for connection health, not the `connect()` promise. Do not put `await connect()` on a UI-blocking path expecting it to fail loudly; it won't.
 
-What to look for: `connected: false` with a populated `downloadError` after `connect()` resolved means the credential or connection loop is failing silently. Start with `fetchCredentials()` and the endpoint URL.
+What to look for: `connected: false` with a populated `downloadError` after `connect()` resolved means the credential or connection loop is failing silently. Start with `resolveCredentials()` and the endpoint passed to `connect()`.
 
 ## Persisted Sync State Is Available at Open, Offline
 
@@ -102,7 +102,9 @@ Why: The Rust-based sync client doesn't log request details by default. Adding a
 How:
 ```swift
 try await db.connect(
-    connector: connector,
+    endpoint: powerSyncEndpoint,
+    authenticator: authenticator,
+    mutationUploader: uploadData,
     options: ConnectOptions(
         clientConfiguration: SyncClientConfiguration(
             requestLogger: SyncRequestLoggerConfiguration(
@@ -118,6 +120,8 @@ try await db.connect(
 Look for: The `Authorization: Token <jwt>` header and the response status (`200`, `401`, `404`). A `401` with `PSYNC_S2101` in the response body means JWT key ID mismatch.
 
 ## Use the Sync Diagnostics Client
+
+If the instance is on PowerSync Cloud, use the **Sync Test** view in the PowerSync Dashboard instead: it connects a browser client as a user ID (read as `auth.user_id()` in Sync Streams), accepts connection parameters, and shows DevTools for that client (synced rows, buckets, Sync Stream subscriptions, connection status). It signs in with a generated development token that contains only the user ID and requires the Development Tokens permission and development tokens enabled in Client Auth. If Sync Streams read other token claims, use the Sync Diagnostics Client below with a token from the auth provider. If the instance is self-hosted, use the Sync Diagnostics Client.
 
 What it identifies: Whether the PowerSync Service is processing your sync rules correctly, what data is in each bucket for a given user, and whether parameter queries are resolving as expected.
 
@@ -155,13 +159,13 @@ How: Inspect `ps_crud` (see the preceding section) for stuck entries, then check
 
 What to look for: A non-empty `ps_crud` whose oldest entry never drains, together with a latched `uploadError`. In the app's own UX, after a grace window, distinguish "downloading" (connected, download progress advancing) from "stalled" (disconnected, or a latched `uploadError`/`downloadError`) instead of showing an indefinite optimistic spinner; the optimistic spinner hides exactly this failure.
 
-## Log the Actual `endpoint` URL in `fetchCredentials()`
+## Inspect the PowerSync Endpoint Passed to `connect()`
 
-What it identifies: Whether the `endpoint` value returned by your connector is pointing at the PowerSync Service, not your app backend.
+What it identifies: Whether the endpoint passed to `connect()` points at the PowerSync Service. In JS, this option is named `powerSyncEndpoint`; other SDKs use `endpoint`.
 
-Why: The most common cause of `404 Not Found` on `/write-checkpoint2.json` and `/sync/stream` is passing the wrong URL as `endpoint`. PowerSync builds its own request URLs by appending paths to whatever `endpoint` returns, if that's your app backend, every internal PowerSync request 404s. Adding a log statement catches this immediately.
+Why: The most common cause of `404 Not Found` on `/write-checkpoint2.json` and `/sync/stream` is passing the wrong URL as `endpoint`. PowerSync builds its own request URLs by appending paths to the configured endpoint, if that's your app backend, every internal PowerSync request 404s. Adding a log statement catches this immediately.
 
-How: Adding a log statement or set breakpoints to catch the endpoint before fetchCredentials() returns.
+How: Inspect or log only the configured endpoint immediately before `connect()`. For legacy combined connectors (older SDKs), inspect the endpoint returned by `fetchCredentials()` instead.
 
 ## Run `EXPLAIN QUERY PLAN` for Slow Queries
 
@@ -252,12 +256,13 @@ Key codes to recognize at runtime:
 | `PSYNC_R2201` | Wildcard (`%`) used in a table or schema name for a connector that does not support it | Replace the wildcard with explicit table names; SQL Server requires every replicated table to be listed by name |
 | `PSYNC_S1005` | Storage version not supported | Caused by a service downgrade; upgrade the PowerSync Service to match the stored version |
 | `PSYNC_S1146` | Replication slot invalidated (`wal_status = 'lost'`) | Use the recovery steps in [Replication Lag Debugging (Postgres)](#replication-lag-debugging-postgres) |
+| `PSYNC_S1147` | Postgres: `slot_failover` is enabled but the source does not support it (older than Postgres 17, or logical replication failover not configured) | Remove `slot_failover` from the connection config unless `synchronized_standby_slots` is configured |
 | `PSYNC_S1601` | MSSQL: CDC capture instance the deployment was pinned to has been dropped | Deploy an updated Sync Config; re-enabling CDC alone is not enough because the new capture instance has a different object ID and the existing replication process will not adopt it |
 | `PSYNC_S1602` | MSSQL: a table in the Sync Config is not ready to be replicated (CDC not enabled or table does not exist) | For a table never replicated by this deployment, replication starts automatically once the table exists and CDC is enabled. For a table this deployment was already replicating, redeploy the Sync Config after re-enabling CDC. |
 | `PSYNC_S1603` | MSSQL: replicated table was dropped, renamed, recreated, or no longer matches the source identity the current replication process selected | Deploy an updated Sync Config; existing replicated data is retained until the new deployment becomes active |
 | `PSYNC_S1604` | MSSQL: connection configuration error | Check the connection string and credentials in the service config |
 | `PSYNC_S2305` | Too many buckets or too many parameter query results | Read the error message: `Too many buckets` means reduce unique bucket count; `Too many parameter query results` means reduce parameter lookup rows. See [Reducing Bucket Count](https://docs.powersync.com/sync/advanced/reducing-bucket-count). |
-| `PSYNC_S4106` | Sync Config reprocess blocked because another Sync Config is already deploying | Wait for the in-progress deployment to complete before triggering another |
+| `PSYNC_S4106` | Sync Config reprocess blocked, either because another Sync Config is deploying or because the configured Sync Config has fatal errors | If another Sync Config is deploying, wait for its initial replication to finish, then retry. If the configured Sync Config has fatal errors, correct it: on PowerSync Cloud deploy the corrected Sync Config; on self-hosted restart all Service processes, including API processes, because each reads the configured Sync Config only at startup. To find the cause, check the Health view in the PowerSync Dashboard or run `powersync status` and read its Deploying Sync Config section (it disappears when the deployment completes). |
 
 See [Error Codes Reference](https://docs.powersync.com/debugging/error-codes.md#error-codes-reference) for more information.
 
@@ -395,4 +400,4 @@ Warnings and errors appear in `active_sync_rules.errors[]`:
 - Replication lag warning when no replicated commit received in > 5 minutes (warning) or > 15 minutes (fatal)
 - `PSYNC_S1146` when `wal_status = 'lost'`
 
-If a new sync config is currently deploying, check `deploying_sync_rules.connections[]` and `deploying_sync_rules.errors[]` — the same fields apply. PowerSync continues serving clients from `active_sync_rules` while `deploying_sync_rules` completes its initial snapshot.
+If a new sync config is currently deploying, check `deploying_sync_rules.connections[]` and `deploying_sync_rules.errors[]` — the same fields apply. PowerSync continues serving clients from `active_sync_rules` while `deploying_sync_rules` completes its initial snapshot. If `sync_config.exit_on_error` is `false` (Service v1.28.0+) and a configured Sync Config has fatal validation errors, it appears in `deploying_sync_rules.errors[]` without being processed, and the previous active config keeps serving.

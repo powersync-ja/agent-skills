@@ -2,7 +2,7 @@
 name: powersync-service
 description: PowerSync Service configuration — self-hosting, Docker, Kubernetes, Helm, source database setup, bucket storage, authentication, and PowerSync Cloud
 metadata:
-  tags: service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit
+  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, slot_failover, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, standby, disaster-recovery, failover
 ---
 
 # PowerSync Service
@@ -13,6 +13,7 @@ metadata:
 - [Sync Config](#sync-config)
 - [Service Configuration (Self-hosted)](#service-configuration-self-hosted)
 - [PowerSync Cloud Setup](#powersync-cloud-setup)
+- [Connecting Aurora](#connecting-aurora)
 - [Private Endpoints](#private-endpoints)
 - [Source Database Setup](#source-database-setup)
 - [App Backend](#app-backend)
@@ -216,6 +217,18 @@ replication:
       snapshot_socket_timeout: 120
 ```
 
+#### Postgres: Slot Failover
+
+If the user needs Postgres to sync PowerSync's logical replication slots to physical standbys, set `slot_failover: true` on the connection (default `false`, available since Service v1.29.0). It requires Postgres 17 or later with the cluster configured for logical replication failover (including `synchronized_standby_slots`). It only affects slots the Service creates after you enable it. If the source does not support it, replication fails with `PSYNC_S1147`; remove the option unless `synchronized_standby_slots` is configured.
+
+```yaml
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      slot_failover: true
+```
+
 #### S3 Object Storage
 
 To offload larger blocks of bucket data to Amazon S3 or an S3-compatible object store instead of MongoDB, configure `storage.object_storage` (requires Service v1.26.0 and storage version 4, the default for MongoDB bucket storage since Service v1.27.0). Sync Configs on version 2 keep all data in MongoDB even when this is configured. If `access_key_id` and `secret_access_key` are omitted, PowerSync uses credentials available to the process (such as an IAM role); for S3-compatible providers, also set `endpoint` and `force_path_style: true`.
@@ -239,6 +252,15 @@ Additional options for this configuration:
 
 For the full self-hosted setup — bucket creation, permissions, and lifecycle rules — follow the [S3 setup guide](https://docs.powersync.com/sync/advanced/storage-version-4#self-hosted-s3-setup).
 
+#### MongoDB Storage: `replication_batch_size`
+
+If replication on MongoDB bucket storage needs tuning, set `storage.replication_batch_size` to `small`, `medium` (default), or `large`. It applies to all MongoDB storage versions. Available since Service 1.29.0.
+
+- If memory is constrained, use `small`.
+- If throughput matters more than memory, use `large`. It doubles the `medium` batch targets, which allows more operations per transaction and fewer storage round trips, at the cost of higher memory use and larger transactions.
+
+The targets are estimates, not hard memory or transaction size limits.
+
 #### Storage Version Default
 
 Since Service v1.27.0, the default storage version is 4 for MongoDB bucket storage and 2 for Postgres bucket storage. To override, set `storage.default_storage_version` (available since Service v1.26.0). Even numbers are stable; odd numbers are experimental:
@@ -249,6 +271,16 @@ storage:
 ```
 
 Set this to pin a storage version, prepare for a Service downgrade, or delay a storage format upgrade.
+
+#### MongoDB Storage: `stats_read_preference`
+
+If the user asks about read preference for MongoDB storage statistics, set `storage.stats_read_preference` to `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred`, or `nearest`. It applies to collection storage statistics reads. If unset, MongoDB driver defaults are used. Available since Service 1.28.2. Most self-hosted deployments do not need it.
+
+#### Invalid Sync Config: `sync_config.exit_on_error`
+
+By default (`exit_on_error: true`), the Service exits when the configured Sync Config has a parsing error or a fatal validation error, such as using a feature the source does not support.
+
+Since Service v1.28.0, if you set `sync_config.exit_on_error: false`, the Service keeps running without storing, replicating, or serving the rejected config. Any previous active config keeps replicating and serving clients. The errors appear in `deploying_sync_rules.errors[]` in the Diagnostics API. To recover, correct the config and restart the affected Service processes. If API and replication run as separate processes, give both the same corrected config and restart both.
 
 #### Deprecated: `sync_rules` Key
 
@@ -310,6 +342,20 @@ A single replication instance handles roughly 50,000–100,000 concurrent client
 
 **Important:** Clients must be **pinned to a specific instance**. Each instance maintains its own copy of bucket data — a client switching instances triggers a full resync. Pin clients via your backend (pass the endpoint explicitly) or compute the endpoint deterministically (e.g. `hash(user_id) % n`). Do not load-balance multiple instances behind one host.
 
+#### Standby Instance (Disaster Recovery)
+
+> Load this section when the user asks about disaster recovery, failover, or switching clients to a second instance. Running multiple containers in one instance already covers single-container failures.
+
+A standby instance is a second PowerSync instance that replicates from the same source database and that clients can be switched to. It covers whole-instance failures: loss of bucket storage, a Sync Config deployment that syncs the wrong data, or a regional outage.
+
+- Give each instance its own bucket storage database (and its own S3 bucket or prefix if used). Two instances cannot share bucket storage. For Postgres sources, set a different `slot_name_prefix` per instance.
+- Keep the standby running. If it starts only after the primary fails, it must complete initial replication first, which can take long for large datasets.
+- Use the same keys on both instances and a token audience both accept. A self-hosted instance does not compare `aud` with its own URL, it accepts a token if `aud` matches a value in `client_auth.audience`. Either set one shared `audience` value on both instances, or issue tokens with both instance URLs in `aud`.
+- Deploy Sync Config changes to one instance at a time.
+- If the user needs to switch clients without an app release, do not hardcode the primary URL. Either return the endpoint from `fetchCredentials()` (backend-controlled, applies when the token expires or the app restarts, so use 5 to 15 minute tokens), or give clients one stable hostname and change a DNS record (low TTL such as 60 seconds, TLS certificate for the hostname on both load balancers), or put an API gateway or reverse proxy in front. A gateway must support long-lived streaming and not buffer responses. AWS API Gateway does not (integration timeout and buffering), so on AWS use DNS or a streaming proxy such as nginx.
+- Make the switch manual. Automatic health-check failover (for example DNS failover routing) can move clients to the standby and back, and each switch makes clients re-download all data. Never load-balance clients between the two instances.
+- After a switch, clients keep local data, can read and write locally, and keep their upload queue. They perform a full initial sync from the standby, and may log `Could not apply checkpoint, Checksums didn't match` once, which needs no action.
+
 #### Observability
 
 Prometheus metrics are exposed on port `9464`. Enable the chart's `NetworkPolicy` (`networkPolicy.enabled: true`) in production to allow scrapes on that port. Key signals:
@@ -331,6 +377,8 @@ This is required by PowerSync and can be configured in two different ways. This 
 |-----------------|--------------------------------------------------------------------------------------------------------------|
 | MongoDB         | [MongoDB Storage](https://docs.powersync.com/configuration/powersync-service/self-hosted-instances#mongodb-storage) |
 | Postgres        | [Postgres Storage](https://docs.powersync.com/configuration/powersync-service/self-hosted-instances#postgres-storage) |
+
+If the deployment needs higher scale or performance, prefer MongoDB bucket storage, which is currently better performance-optimized than Postgres.
 
 ### Client Authentication
 
@@ -369,6 +417,16 @@ For full CLI setup workflow, see `references/powersync-cli.md` → Cloud Usage.
 
 See [PowerSync Cloud Instances](https://docs.powersync.com/configuration/powersync-service/cloud-instances.md) for detailed dashboard step-by-step instructions.
 
+## Connecting Aurora
+
+> Load this section only when the source database is AWS Aurora.
+
+- If the source is Aurora Postgres or Aurora MySQL, use the cluster (writer) endpoint as Host. Do not use the reader endpoint, because logical replication (Postgres) and binary logs (MySQL) are available only on the writer. The cluster endpoint follows the writer through a failover; an instance endpoint does not.
+- If Aurora MySQL fails over to a writer with a different server UUID, PowerSync takes a new snapshot before resuming replication.
+- If Aurora Postgres returns "IPs in this range are not supported", the host resolves to a private IP. Make the cluster publicly accessible or use a Private Endpoint.
+- If the logs show `Hostname/IP does not match certificate's altnames`, Host does not match the server certificate. Check that Host is the cluster endpoint. For a Private Endpoint, check that the target group forwards to the current writer in the same cluster.
+- PowerSync Cloud has the AWS RDS CA certificates pre-configured, so the default `verify-full` SSL mode works for Aurora Postgres.
+
 ## Private Endpoints
 
 > Load this section only when the operator needs to connect PowerSync Cloud to a source database over AWS PrivateLink without public internet exposure.
@@ -379,7 +437,7 @@ Private Endpoints use AWS PrivateLink for private networking between your source
 
 1. **Configure an Endpoint Service** in front of your source database and copy its **Service Name** (`com.amazonaws.vpce.<region>.vpce-svc-<id>`):
    - *MongoDB Atlas*: Security → Database & Network Access → Network Access → Private Endpoint → Dedicated Cluster → Create endpoint service. The Atlas cluster does not need to be in the same region as the PowerSync instance; add the PowerSync AWS region under Accepted Endpoint Regions so Atlas accepts connections from it.
-   - *Custom Postgres*: Create a Target Group (IP type, TCP, port 5432) → Network Load Balancer → VPC Endpoint Service. Allow principal `arn:aws:iam::131569880293:root` to connect.
+   - *Custom Postgres*: Create a Target Group (IP type, TCP, port 5432) → Network Load Balancer → VPC Endpoint Service. Allow principal `arn:aws:iam::131569880293:root` to connect. The target group holds a fixed IP and does not follow the database. For Aurora, resolve the cluster endpoint to get the current writer's IP. If the writer IP changes (Aurora failover, instance replacement, new cluster), update the target group, or PowerSync cannot connect or reaches an instance whose certificate does not match the configured host.
 2. **Create the Private Endpoint in the Dashboard**: Dashboard → Organization Settings → Private Endpoints → Create. Provide a name, the Service Name from step 1, and the PowerSync region matching your instance. The endpoint starts in `Pending Acceptance` state.
 3. **Copy the VPC Endpoint ID** (`vpce-<id>`) from the Dashboard and accept the connection on the Endpoint Service:
    - *Atlas*: Network Access → Private Endpoint → Add Endpoint → Connect Existing Endpoint → enter the VPC Endpoint ID.
@@ -394,7 +452,9 @@ Private Endpoints use AWS PrivateLink for private networking between your source
 | `Rejected` | Rejected by the Endpoint Service. |
 | `Failed` | Creation failed. |
 
-5. **Connect using the Private Endpoint**: Instance → Database Connections → select the endpoint in the Private Endpoint dropdown (only `Available` endpoints in the same region are selectable). For MongoDB Atlas, use the connection string from the Atlas Connect dialog with Private Endpoint selected as the connection type.
+5. **Connect using the Private Endpoint**: Instance → Database Connections → select the endpoint in the Private Endpoint dropdown (only `Available` endpoints in the same region are selectable). For Postgres, set Host to the database's own hostname (the cluster endpoint for Aurora, the instance endpoint for RDS), not the load balancer or Endpoint Service DNS name, because PowerSync verifies the server certificate against that hostname. For MongoDB Atlas, use the connection string from the Atlas Connect dialog with Private Endpoint selected as the connection type.
+
+For Private Endpoint connections, **Test Connection** validates configuration but does not verify reachability. After deployment, confirm the connection in the instance's **Health** view and logs.
 
 **AWS regions supported:** `us-east-1`, `eu-west-1`, `sa-east-1`, `ap-northeast-1`, `ap-southeast-2`, `ap-south-1`. The Private Endpoint must be in the same region as the PowerSync instance; the Endpoint Service itself can be in any AWS region, as long as it accepts connections from the PowerSync instance's region.
 
@@ -439,6 +499,15 @@ CREATE PUBLICATION powersync FOR TABLE users, todos, lists;
 CREATE PUBLICATION powersync FOR ALL TABLES;
 ```
 
+### AWS Aurora Postgres
+
+Provisioned and Serverless v2 clusters are supported. Aurora Postgres Limitless is not.
+
+1. Enable logical replication through the DB cluster parameter group, not an instance parameter group. If the cluster uses a default parameter group, create a custom cluster parameter group and assign it first. Set `rds.logical_replication` to `1`, then reboot the writer. Confirm with `SHOW rds.logical_replication;` (`on`) and `SHOW wal_level;` (`logical`).
+2. Grant `rds_replication` to the PowerSync role.
+
+For connection settings and troubleshooting, see [Connecting Aurora](#connecting-aurora).
+
 ### MongoDB Quick Start
 
 ```javascript
@@ -464,6 +533,8 @@ db.createUser({
 
 // Change streams are used automatically
 ```
+
+If Sync Streams use collections from other databases in the same cluster (prefixed with the database name), `read` on each database is not enough. Grant `readAnyDatabase@admin` on the cluster, otherwise replication fails with `PSYNC_S1346` (`not authorized on admin to execute command`). With `post_images: auto_configure`, also grant `dbAdmin` on each additional database, or enable `changeStreamPreAndPostImages` on those collections yourself.
 
 ### Azure DocumentDB (Cosmos DB for MongoDB vCore)
 
@@ -512,6 +583,8 @@ GRANT REPLICATION SLAVE, REPLICATION CLIENT, RELOAD ON *.* TO 'powersync'@'%';
 GRANT SELECT ON your_database.* TO 'powersync'@'%';
 FLUSH PRIVILEGES;
 ```
+
+If Sync Streams use tables from other databases on the same server (prefixed with the database name), grant `SELECT` on each of those databases too. Without it, initial replication skips their tables and replication later stops with `Insufficient permissions to access [<database>.<table>]`. If you limit the binlog (`binlog-do-db`), keep every database your Sync Streams use in it, otherwise their tables stop updating after initial replication.
 
 ### SQL Server (MSSQL) Quick Start
 
@@ -635,7 +708,7 @@ PowerSync does not write client-side changes stored in the SQLite database back 
 | Resource | Description |
 |----------|-------------|
 | [App Backend Setup](https://docs.powersync.com/configuration/app-backend/setup.md) | Overview of setting up the app backend for PowerSync. |
-| [Client-Side Integration with Your Backend](https://docs.powersync.com/configuration/app-backend/client-side-integration.md) | How to implement a "backend connector" and links to example implementations. |
+| [Client-Side Integration with Your Backend](https://docs.powersync.com/configuration/app-backend/client-side-integration.md) | Client-side authentication and mutation uploads. Load the platform SDK reference for the split connection API. |
 
 ## Authentication
 

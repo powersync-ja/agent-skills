@@ -2,12 +2,14 @@
 name: powersync-js-react
 description: PowerSync React and Next.js integration — PowerSyncContext, useSuspenseQuery, useQuery, sync stream hooks, and Next.js/Vite setup
 metadata:
-  tags: react, nextjs, vite, hooks, useSuspenseQuery, useQuery, PowerSyncContext, javascript, typescript, isFetching, disconnectAndClear
+  tags: react, nextjs, vite, hooks, useSuspenseQuery, useQuery, PowerSyncContext, javascript, typescript, isFetching, disconnectAndClear, usePowerSyncOrNull, useStatusOrNull
 ---
 
 # PowerSync React & Next.js
 
 > **Load this when** building a React web app, Next.js app, or any Vite + React project. Load **before** package install for Vite projects — contains the required `vite.config.ts` setup. Always load `powersync-js.md` first.
+
+Replace `https://your-instance.powersync.journeyapps.com` in the examples with your PowerSync instance URL.
 
 ## Table of Contents
 - [Provider Setup](#provider-setup)
@@ -40,6 +42,8 @@ export function App() {
 ```
 
 All hooks (`useQuery`, `useSuspenseQuery`, `useStatus`) read from this context via `usePowerSync()`. If the provider is missing, `useQuery` returns `{ isLoading: false, error: Error('PowerSync not configured.') }`, and `useSuspenseQuery` throws.
+
+If a component can render without a PowerSync database in context, use `usePowerSyncOrNull()` or `useStatusOrNull()` (`@powersync/react` 2.2.0 or later). They return `null` instead of throwing, which is what `usePowerSync()` and `useStatus()` do when the provider is missing.
 
 ## useSuspenseQuery
 
@@ -198,10 +202,11 @@ Create a client-only provider component. The `disableSSRWarning: true` flag supp
 'use client';
 
 import { AppSchema } from '@/lib/powersync/AppSchema';
-import { BackendConnector } from '@/lib/powersync/BackendConnector';
+import { authenticator, uploadData } from '@/lib/powersync/backend';
 import { PowerSyncContext } from '@powersync/react';
 import { PowerSyncDatabase, WASQLiteOpenFactory, createBaseLogger, LogLevel } from '@powersync/web';
 import React, { Suspense } from 'react';
+
 
 const factory = new WASQLiteOpenFactory({
   dbFilename: 'powersync.db',
@@ -220,8 +225,7 @@ export const db = new PowerSyncDatabase({
   }
 });
 
-const connector = new BackendConnector();
-db.connect(connector);
+db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 
 export const SystemProvider = ({ children }: { children: React.ReactNode }) => {
   return (
@@ -313,7 +317,7 @@ function App() {
   const [db, setDb] = useState<PowerSyncDatabase | null>(null);
   useEffect(() => {
     const database = new PowerSyncDatabase({ schema, database: { dbFilename: 'app.db' } });
-    database.connect(connector);
+    database.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
     setDb(database);
     return () => { database.close(); }; // Kills the DB on Strict Mode re-mount
   }, []);
@@ -322,7 +326,7 @@ function App() {
 
 // CORRECT — create once at module scope (or use a stable singleton)
 const db = new PowerSyncDatabase({ schema, database: { dbFilename: 'app.db' } });
-db.connect(connector);
+db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 
 function App() {
   return (
@@ -353,7 +357,7 @@ Any component that calls `usePowerSync`, `useQuery`, `useStatus`, or `useSuspens
 
 ### Next.js: awaiting `db.connect()` at module scope
 
-`connect()` is fire-and-forget. Calling `await db.connect(connector)` at module scope in a Next.js file will block the module evaluation. Call `db.connect(connector)` without `await` in your provider, then use `db.waitForFirstSync()` if you need to gate rendering on data availability.
+`connect()` is fire-and-forget. Calling `await db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData })` at module scope in a Next.js file will block the module evaluation. Call `db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData })` without `await` in your provider, then use `db.waitForFirstSync()` if you need to gate rendering on data availability.
 
 ### Never flip the context database between null and non-null
 

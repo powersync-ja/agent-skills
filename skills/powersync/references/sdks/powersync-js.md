@@ -1,20 +1,22 @@
 ---
 name: powersync-js
-description: PowerSync JavaScript/TypeScript SDK — schema, backend connector, queries, transactions, sync status, and debugging
+description: PowerSync JavaScript/TypeScript SDK — schema, authentication, mutation uploads, queries, transactions, sync status, and debugging
 metadata:
-  tags: javascript, typescript, web, sqlite, offline-first, checkpoint-requests, PowerSyncLogger
+  tags: javascript, typescript, web, vfs, SimpleOpfsVFS, sqlite, offline-first, checkpoint-requests, PowerSyncLogger, upload-queue, upload-volume, merge-mutations, getCrudTransactions, ignoreEmptyUpdates, encryptionKey
 ---
 
 > **Load this when** working on any JavaScript or TypeScript project with PowerSync. This is the foundation file — always load it first, then load the applicable framework-specific file alongside it.
 
 # PowerSync JavaScript/TypeScript SDK
 
-Core patterns and guidance shared across all PowerSync JavaScript/TypeScript targets — schema design, the backend connector, database initialization, transactions, imperative queries, sync status, and debugging. For ORM integration see `powersync-js-orm.md`; for raw tables and sync internals see `powersync-js-raw-tables.md`.
+Core patterns and guidance shared across all PowerSync JavaScript/TypeScript targets — schema design, separate authentication and uploads, database initialization, transactions, imperative queries, sync status, and debugging. For ORM integration load `references/sdks/powersync-js-orm.md`; for raw tables load `references/raw-tables.md`.
+
+Replace `https://your-instance.powersync.journeyapps.com` in the examples with your PowerSync instance URL.
 
 ## Table of Contents
 
 - [Package Coverage](#package-coverage)
-- [Quick Setup](#quick-setup) (Install, Schema, Backend Connector, uploadData, Initialize)
+- [Quick Setup](#quick-setup) (Install, Schema, Authenticator, Mutation Uploader, Initialize)
 - [Query Patterns](#query-patterns) (useQuery, CompilableQuery, Imperative, Watch)
 - [Writes & Transactions](#writes--transactions)
 - [Sync Status, Priorities & Sync Streams](#sync-status-priorities--sync-streams)
@@ -22,11 +24,7 @@ Core patterns and guidance shared across all PowerSync JavaScript/TypeScript tar
 - [Debugging](#debugging)
 - [Common Pitfalls](#common-pitfalls)
 
-**TypeScript-only exports:** `PowerSyncBackendConnector`, `PowerSyncCredentials`, and `AbstractPowerSyncDatabase` are **TypeScript interfaces only** — they exist at compile time for type checking but have no runtime presence. This means:
-- Always use `import type` for these (e.g. `import type { PowerSyncBackendConnector } from '@powersync/web'`)
-- Runtime checks like `require('@powersync/web').PowerSyncBackendConnector` will return `undefined` — this is expected, not a bug
-- Only `UpdateType` is a runtime value (enum) and uses a regular import
-- Bundlers like Vite will error if you import these without `type` since they try to resolve them as values
+**TypeScript-only exports:** `Authenticator`, `MutationUploader`, `ResolveCredentialsOptions`, `UploadMutationsOptions`, and `AbstractPowerSyncDatabase` are types, so use `import type`. They have no runtime value. Legacy connector and credential interfaces are also type-only.
 
 | Resource | Description |
 |----------|-------------|
@@ -144,9 +142,9 @@ const logs = new Table({ message: column.text }, { insertOnly: true });
 const todos = new Table(
   { description: column.text, completed: column.integer },
   {
-    trackPreviousValues: true,
-    // or: trackPreviousValues: { columns: ['completed'] }
-    // or: trackPreviousValues: { columns: ['completed'], onlyWhenChanged: true }
+    trackPrevious: true,
+    // or: trackPrevious: { columns: ['completed'] }
+    // or: trackPrevious: { columns: ['completed'], onlyWhenChanged: true }
   }
 );
 
@@ -157,34 +155,41 @@ const tasks = new Table(
 );
 ```
 
-### 3. Create Backend Connector
+### 3. Create an Authenticator and Mutation Uploader
 
-See [Integrate with your Backend](https://docs.powersync.com/client-sdks/reference/javascript-web.md#3-integrate-with-your-backend) and [Client-Side Integration](https://docs.powersync.com/configuration/app-backend/client-side-integration.md) for more information.
+**Use the split API for new integrations.** Requires `@powersync/web` 2.6.0+, `@powersync/react-native` 2.4.0+, `@powersync/node` 1.3.0+, or `@powersync/capacitor` 0.10.0+. Older SDKs retain the combined `PowerSyncBackendConnector` (`fetchCredentials`/`uploadData`) until upgraded; do not copy that pattern into supported new integrations.
 
 ```ts
-import type { PowerSyncBackendConnector, PowerSyncCredentials } from '@powersync/web'
-async fetchCredentials(): Promise<PowerSyncCredentials> {
-  return {
-    endpoint: 'https://your-instance.powersync.journeyapps.com',
-    token: await getJwtFromAuthService(),
-    expiresAt: new Date(Date.now() + 3600_000), // optional hint for refresh timing
-  };
+import type { Authenticator, ResolveCredentialsOptions } from '@powersync/web';
+
+class MyAuthenticator implements Authenticator {
+  private token: string | null = null;
+
+  async resolveCredentials({ abort }: ResolveCredentialsOptions): Promise<string> {
+    if (this.token) return this.token;
+    // Adapt this app-owned helper to your auth service; forward cancellation.
+    return (this.token = await getJwtFromAuthService({ signal: abort }));
+  }
+
+  invalidateCredentials(): void {
+    this.token = null;
+  }
 }
+
+const authenticator = new MyAuthenticator();
 ```
 
-`fetchCredentials` is called automatically every few minutes when the sync stream reconnects. Must always return fresh credentials — do not return stale cached tokens.
-
-`PowerSyncCredentials` interface: `{ endpoint: string; token: string; expiresAt?: Date }`. See [Authentication Setup](https://docs.powersync.com/configuration/auth/overview.md) for configuring JWT authentication.
+`resolveCredentials()` returns only the JWT; pass the PowerSync endpoint explicitly to `connect()`. The SDK does not cache these tokens: reuse valid tokens in the authenticator or your auth provider and invalidate rejected credentials. Do not fetch a new token on every resolution or reuse tokens across accounts. See `references/custom-backend.md` and `references/supabase-auth.md` for complete backend-specific implementations.
 
 ### uploadData
 
-Called automatically whenever local writes are pending. Must be synchronous with the actual backend write — do not queue operations for async processing elsewhere. If it throws, PowerSync backs off and retries automatically. See [Writing Client-Side Changes to your Backend](https://docs.powersync.com/usage/writing-client-side-changes-to-your-backend.md) for more information.
+The `upload` callback is called automatically whenever local writes are pending. Obtain backend credentials independently of download authentication. Its options include `database` and an optional `abort` signal; forward `abort` to network requests that support cancellation. In the example, `api` is an app-owned client that manages backend authentication independently. Must be synchronous with the actual backend write — do not queue operations for async processing elsewhere. If it throws, PowerSync backs off and retries automatically. See [Writing Client-Side Changes to your Backend](https://docs.powersync.com/usage/writing-client-side-changes-to-your-backend.md) for more information.
 
 ```ts
 import { UpdateType } from '@powersync/web'
-import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector, PowerSyncCredentials } from '@powersync/web'
+import type { UploadMutationsOptions } from '@powersync/web'
 
-async uploadData(database: AbstractPowerSyncDatabase): Promise<void> {
+async function uploadData({ database }: UploadMutationsOptions): Promise<void> {
   const transaction = await database.getNextCrudTransaction();
   if (!transaction) return;
 
@@ -219,6 +224,7 @@ Note: When uploading to backends with native boolean columns (e.g. PostgreSQL vi
 
 - Return 2xx from backend even for validation errors — a 4xx blocks the upload queue permanently
 - 5xx → PowerSync retries automatically with backoff
+- Throw from `uploadData()` only when a later retry can succeed (network error, `5xx`, or a bug or schema mismatch you must fix first). If the backend rejects a write permanently (for example it fails validation), log the rejected write and call `complete()` so the queue advances
 - Surface validation errors by writing them to a local-only table and showing in the UI — never let them block the queue
 
 #### getCrudBatch vs getNextCrudTransaction
@@ -244,6 +250,19 @@ if (batch) {
 
 `getNextCrudTransaction` is used in most connector examples — simpler, guarantees atomicity per write transaction. `getCrudBatch` is useful when you want to batch across transaction boundaries for backend throughput.
 
+#### Reducing upload volume
+
+> Load this section only when the upload queue grows large (long offline periods, frequent updates to the same rows) or the backend is overloaded by upload requests.
+
+The SDK queues every local write as its own mutation and does not merge mutations to the same row. Pick the approach by what the backend needs:
+
+- If the backend only needs fewer requests, read several transactions with `getCrudTransactions()` and send them to a batch endpoint in one request. Each transaction stays whole. `getNextCrudTransaction()` sends one request per transaction.
+- If the backend only needs the latest value of each column, merge mutations in `uploadData()` before sending, reading with `getCrudBatch(1000)` (merging only happens within one batch, and the default size is 100). Merge `PATCH` mutations to the same row into one that keeps the latest value of each column, and send it where the row's last update was. Send `PUT` and `DELETE` where queued, do not merge an update into a `PUT`, and stop merging past any `DELETE`.
+- If the app writes a frequently changing value (such as progress) that the backend only needs occasionally, write it to a local-only table and copy the latest value to the synced table with one `UPDATE` periodically or on reconnect.
+- If an `UPDATE` that changes no values should not be queued, set `ignoreEmptyUpdates` on the table.
+
+Do not merge mutations if the backend needs transactions kept together (for example an order and its line items), deduplicates by `clientId`, uses `trackMetadata` or `trackPrevious`, or runs a trigger per update (such as audit rows). A rejected merged update rejects every update merged into it. Never merge inside the upload queue (`ps_crud` table), for example with a trigger, because `complete()` can remove a mutation that was already read.
+
 #### CrudEntry Fields
 
 ```ts
@@ -252,7 +271,7 @@ interface CrudEntry {
   id: string;                           // Row ID
   op: UpdateType;                       // PUT | PATCH | DELETE
   opData?: Record<string, any>;         // Changed columns — undefined for DELETE
-  previousValues?: Record<string, any>; // Previous values — requires trackPreviousValues on table
+  previousValues?: Record<string, any>; // Previous values — requires trackPrevious on table
   table: string;                        // Table name
   transactionId?: number;               // Groups ops from the same writeTransaction()
   metadata?: string;                    // Custom metadata — requires trackMetadata on table
@@ -264,7 +283,7 @@ Op types (`UpdateType` enum):
 - `PATCH` — partial update (`opData` contains only the changed columns)
 - `DELETE` — deletion (`opData` is undefined)
 
-`previousValues` is populated for PATCH and DELETE ops when the table has `trackPreviousValues: true`. Useful for implementing last-write-wins conflict resolution on the backend.
+`previousValues` is populated for PATCH and DELETE ops when the table has `trackPrevious: true`. Useful for implementing last-write-wins conflict resolution on the backend.
 
 ### 4. Initialize Database and Connect
 
@@ -274,14 +293,29 @@ See [Instantiate the PowerSync Database](https://docs.powersync.com/client-sdks/
 // 1. Instantiate — schema applied at construction, no migrations
 const db = new PowerSyncDatabase({ schema, database: { dbFilename: 'app.db' } });
 
-// 2. Connect — starts sync stream and uploadData loop in background
-db.connect(connector);
+// 2. Connect — starts downloads and the upload callback in the background
+db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 
 // 3. Optionally wait for first sync before rendering data
 await db.waitForFirstSync();
 ```
 
 `connect()` does not block — sync happens in the background. Do NOT `await connect()` thinking data is ready after it returns.
+
+### Connection Modes
+
+```ts
+// Downloads only: no upload callback.
+await db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator });
+// Uploads only: no PowerSync endpoint or download authenticator is needed.
+await db.connect({ upload: uploadData });
+// Full sync: supply both in one call (the default for onboarding).
+await db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
+```
+
+These are alternatives. Each call replaces the previous configuration; download-only followed by upload-only leaves only uploads active. On the web, every tab sharing a sync worker must use the same connection mode. Download-only clients must not write to synced tables; upload-only mode still requires backend authentication within the uploader and does not provide download readiness.
+
+See [Connect for Downloads or Uploads Only](https://docs.powersync.com/client-sdks/usage-examples#connect-for-downloads-or-uploads-only).
 
 ### 5. Provider / Plugin Setup
 
@@ -305,30 +339,50 @@ const db = new PowerSyncDatabase({
 
 If statement preparation overhead appears in profiling, set `preparedStatementsCache` to a non-zero value. Each connection maintains its own independent LRU cache up to that size. For the Dart SDK equivalent, see `SqliteOptions.preparedStatementCacheSize`. See the [API reference](https://powersync-ja.github.io/powersync-js/web-sdk/globals#preparedStatementsCache-1) for details.
 
-Multi-tab behavior: By default the web SDK uses a shared sync worker so all tabs share sync state. Only the most recently opened tab runs `fetchCredentials` and `uploadData`. Disable with `enableMultiTabs: false` if causing issues — but then only the oldest tab syncs.
+Multi-tab behavior: By default the web SDK uses a shared sync worker so all tabs share sync state. Only the most recently opened tab runs the authenticator and upload callback; all tabs must agree on the connection mode. Disable with `enableMultiTabs: false` if causing issues — but then only the oldest tab syncs.
 
 #### VFS Options
 
 | VFS Option                | Description         | Reference URL                                                                                           |
 |---------------------------|---------------------|---------------------------------------------------------------------------------------------------------|
-| IDBBatchAtomicVFS         | Default             | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#1-idbbatchatomicvfs-default)     |
-| OPFSCoopSyncVFS           | Recommended         | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#2-opfs-based-alternatives)       |
-| InMemoryVfs               | No persistence; fast queries; for development or online-only apps with small datasets | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#3-in-memory-vfs) |
+| `'auto'`                  | Recommended (`@powersync/web` 2.7.0+). Uses OPFS, falls back to in-memory when OPFS is unavailable | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#1-automatic-vfs-selection-recommended) |
+| IDBBatchAtomicVFS         | Default, kept for backwards compatibility | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#2-idbbatchatomicvfs-default)     |
+| SimpleOpfsVFS             | OPFS, simplified variant of OPFSCoopSyncVFS; picks the best strategy per browser; no `ATTACH` | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#3-opfs-based-alternatives)       |
+| OPFSCoopSyncVFS           | OPFS, multi-tab and Safari support | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#3-opfs-based-alternatives)       |
+| InMemoryVfs               | No persistence; fast queries; for development or online-only apps with small datasets | [Link](https://docs.powersync.com/client-sdks/reference/javascript-web.md#4-in-memory-vfs) |
+
+If the app must support a wide range of browsers, set `vfs: 'auto'`. The VFS options are not compatible with each other, so if you switch VFS, use a new `dbFilename`; data in the old file is not migrated.
 
 ```ts
-// Recommended — more reliable across browsers including Safari
-import { WASQLiteVFS } from '@powersync/web'
-
+// Recommended: PowerSync picks a suitable VFS (OPFS, else in-memory)
 const db = new PowerSyncDatabase({
   schema,
   database: {
     dbFilename: 'app.db',
-    vfs: WASQLiteVFS.OPFSCoopSyncVFS, // default: IDBBatchAtomicVFS
+    vfs: 'auto', // default: IDBBatchAtomicVFS
   },
 })
+
+// Or pick one explicitly
+import { WASQLiteVFS } from '@powersync/web'
+// vfs: WASQLiteVFS.OPFSCoopSyncVFS
 ```
 
-Safari: Requires `OPFSCoopSyncVFS` for stable multi-tab, or set `database.useWebWorker: false`. See [Web SDK Reference](https://docs.powersync.com/client-sdks/reference/javascript-web.md) for full configuration options.
+Safari: Requires `OPFSCoopSyncVFS` (or `vfs: 'auto'`) for stable multi-tab, or set `database.useWebWorker: false`. See [Web SDK Reference](https://docs.powersync.com/client-sdks/reference/javascript-web.md) for full configuration options.
+
+#### Web Encryption
+
+If the app needs an encrypted client database on web (ChaCha20 by default), pass `encryptionKey` inside `database`, next to the other open options such as `vfs`. Since `@powersync/web` 2.0, a key passed at the top level is ignored and a new unencrypted database is created.
+
+```ts
+const db = new PowerSyncDatabase({
+  schema,
+  database: {
+    dbFilename: 'app.db',
+    encryptionKey: 'your-encryption-key' // load from secure storage, do not hardcode
+  }
+})
+```
 
 #### InMemoryWriteAheadLogPool (Experimental, v2.2.0+)
 
@@ -372,8 +426,10 @@ useQuery<RowType>(
     runQueryOnce?: boolean,
     streams?: QuerySyncStreamOptions[],
   }
-): { data, isLoading, isFetching, error }
+): { data, isLoading, isFetching, fetchReason, error }
 ```
+
+For `@powersync/react` 2.1.0 or later, if `isFetching` is true, read `fetchReason` to tell why: `'initial'`, `'refresh'` (after `refresh()` on a `runQueryOnce` query), `'tables-changed'`, or `'settings-changed'`. For `'settings-changed'` (SQL, parameters, or options changed), `data` still holds the previous query's rows until the new query returns its first result.
 
 Parameters are compared by `JSON.stringify` value, not by reference — so `[userId]` across renders are considered equal even as different array instances.
 
@@ -596,7 +652,7 @@ db.registerListener({
 
 ```ts
 // Standard usage — gate app rendering behind first sync
-db.connect(connector);
+db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 await db.waitForFirstSync();
 // Now safe to render data-dependent screens
 
@@ -714,12 +770,12 @@ subscription.unsubscribe();
 
 Checkpoint requests let you confirm that the local database has caught up to a specific server state. Use this when you need to know that server changes are available locally: after a local write to wait for the result to sync back, in a pull-to-refresh flow, or when a user opens a link that refers to data that may not have synced yet.
 
-Requires PowerSync Service v1.24.0+. .NET and Rust SDKs do not yet support checkpoint requests.
+Requires PowerSync Service v1.24.0+. All client SDKs (JS, Dart, Kotlin, Swift, .NET, Rust) support checkpoint requests.
 
 To opt in, pass `checkpointMode: 'requests'` to `connect()`:
 
 ```ts
-await db.connect(connector, { checkpointMode: 'requests' });
+await db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData, checkpointMode: 'requests' });
 ```
 
 Without this option, calling `requestCheckpoint()` throws an error. Checkpoint IDs are represented as strings in the JS/TS SDK because large int64 values exceed the safe integer range for JavaScript numbers.
@@ -732,7 +788,7 @@ await checkpoint.waitForSync({ signal: AbortSignal.timeout(30_000) });
 // Local queries now reflect server state from when requestCheckpoint() was called.
 ```
 
-`requestCheckpoint()` requires the database to be connected or connecting. If offline, the call suspends until the Service is reachable. Aborting `waitForSync` or reaching a timeout does not remove the checkpoint. It only limits how long you wait for the checkpoint to apply locally.
+`requestCheckpoint()` requires the database to be connected or connecting. If offline, the call waits without a timeout until the Service is reachable. Once the request reaches the Service it may time out; `requestCheckpoint()` then fails with an error, so call it again to retry. Aborting `waitForSync` or reaching a timeout does not remove the checkpoint. It only limits how long you wait for the checkpoint to apply locally.
 
 ### Error Handling
 
@@ -766,20 +822,20 @@ This behavior relies on `uploadData()` returning only after your backend has com
 
 ### Async Upload Backends (Team/Enterprise)
 
-If `uploadData()` queues writes for later processing rather than committing them synchronously, implement the optional `postCheckpointRequest` method on your connector. This requires a `checkpoint_requests` event definition in your sync config and is available on [Team and Enterprise](https://www.powersync.com/pricing) plans:
+If `uploadData()` queues writes for later processing rather than committing them synchronously, implement the optional `postCheckpointRequest` method on your authenticator. This requires a `checkpoint_requests` event definition in your sync config and is available on [Team and Enterprise](https://www.powersync.com/pricing) plans:
 
 ```ts
-class MyBackendConnector implements PowerSyncBackendConnector {
-  // ... also implement fetchCredentials and uploadData
+class MyCheckpointAuthenticator extends MyAuthenticator {
+  // Uploads remain in the independent uploadData callback.
 
-  async postCheckpointRequest(clientId: string, requestId: string): Promise<string> {
-    const response = await myBackend.createCheckpointRequest(clientId, requestId);
+  async postCheckpointRequest(clientId: string, requestId: string, signal?: AbortSignal): Promise<string> {
+    const response = await myBackend.createCheckpointRequest(clientId, requestId, { signal });
     return response.checkpointRequestId;
   }
 }
 ```
 
-See [Checkpoint Requests](https://docs.powersync.com/client-sdks/advanced/checkpoint-requests) for the full setup guide.
+Pass an instance of `MyCheckpointAuthenticator` as `authenticator` when connecting with `checkpointMode: 'requests'`; the checkpoint backend client must obtain its own backend credentials. See [Checkpoint Requests](https://docs.powersync.com/client-sdks/checkpoint-requests) for the full setup guide.
 
 ## ORM & Raw Tables
 
@@ -951,11 +1007,11 @@ const ListItem = React.memo(({ list }) => <Text>{list.name}</Text>);
 
 ```ts
 // WRONG — connect() is fire-and-forget, data is NOT available after await
-await db.connect(connector);
+await db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 renderApp(); // may show empty data
 
 // CORRECT
-db.connect(connector);
+db.connect({ powerSyncEndpoint: 'https://your-instance.powersync.journeyapps.com', authenticator, upload: uploadData });
 await db.waitForFirstSync(); // wait for data
 renderApp();
 ```

@@ -2,7 +2,7 @@
 name: powersync-service
 description: PowerSync Service configuration — self-hosting, Docker, Kubernetes, Helm, source database setup, bucket storage, authentication, and PowerSync Cloud
 metadata:
-  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, slot_failover, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, standby, disaster-recovery, failover
+  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, slot_failover, rust_evaluation, PSYNC_S1006, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, standby, disaster-recovery, failover
 ---
 
 # PowerSync Service
@@ -260,6 +260,15 @@ If replication on MongoDB bucket storage needs tuning, set `storage.replication_
 - If throughput matters more than memory, use `large`. It doubles the `medium` batch targets, which allows more operations per transaction and fewer storage round trips, at the cost of higher memory use and larger transactions.
 
 The targets are estimates, not hard memory or transaction size limits.
+
+#### MongoDB Storage: `rust_evaluation`
+
+If CPU limits replication throughput and the instance meets the requirements below, set `storage.rust_evaluation: force` to apply Sync Streams to replicated rows with the Service's Rust implementation instead of the JavaScript one. Default is `disable`. Available since Service 1.31.0.
+
+- Requires a MongoDB source database, storage version 4, and a Sync Config with `edition: 3` and no `event_definitions`.
+- It is meant for high-scale use cases and supports only a limited set of SQL functions and operators. Before enabling it, tell the user to contact PowerSync for guidance.
+- If the instance does not meet the requirements or the Sync Streams use unsupported SQL, replication stops with `PSYNC_S1006`. To recover, remove the option or set it to `disable`.
+- The Service can use more memory with this option, so check memory usage after enabling it.
 
 #### Storage Version Default
 

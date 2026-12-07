@@ -845,6 +845,7 @@ These advanced topics are in separate files — load only when needed:
 |-------|------|----------|
 | Drizzle / Kysely ORM | `references/sdks/powersync-js-orm.md` | Using Drizzle or Kysely for type-safe queries |
 | Raw Tables | `references/raw-tables.md` | Need native SQLite tables (SDK-agnostic — JS, Dart, Kotlin, Swift, Rust) |
+| Managed Tables (beta) | `references/managed-tables.md` | Queries that read many rows are slow and the `direct` flag is an option (JS, Dart, Kotlin, Swift, Rust. Not .NET) |
 
 ## JS Internals
 

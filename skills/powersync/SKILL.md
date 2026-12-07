@@ -59,6 +59,7 @@ Reinstalling or `npx skills update` restores the full copy and clears the record
 | Writing sync config | `references/sync-config.md` | — |
 | Debugging sync issues | `references/powersync-debug.md` | — |
 | Raw Tables (advanced) | `references/raw-tables.md` | — |
+| Slow client-side queries / Managed Tables (beta) | `references/managed-tables.md` | `references/raw-tables.md` (if full SQLite control is needed) |
 | Attachments | `references/attachments.md` | — |
 | Architecture overview | `references/powersync-overview.md` | — |
 | SQLite extensions (vector search, FTS5, custom tokenizers) | `references/sqlite-extensions.md` | — |

@@ -243,7 +243,7 @@ if let Err(e) = refresh_local_data(db).await {
 }
 ```
 
-For custom checkpoint routing through your own backend, implement `Authenticator::post_checkpoint_request` on your `Authenticator` (for Tauri, `BackendConnector::post_checkpoint_request`):
+For custom checkpoint routing through your own backend, implement `Authenticator::post_checkpoint_request` on your `Authenticator` (applies to `tauri-plugin-powersync` 0.3.0 and later too; earlier Tauri versions use `BackendConnector::post_checkpoint_request`):
 
 ```rust
 // inside `impl Authenticator for ...`

@@ -282,6 +282,7 @@ After opening the PR:
 - Request a review from `michaelbarnes`
 - Request a review from `joshuabrink`
 - Request a review from `khawarizmus`
+- Request a review from `Omnicpie`
 - Assign the PR to `bean1352`
 
 Use `gh pr edit <number> --repo powersync-ja/agent-skills --add-reviewer ... --add-assignee ...`. If the request fails (for example, user not a collaborator, or a 422 from the API), add a note under "Notes for reviewer" in `.docs-sync/pr-<PR number>.md`, update the PR with `--body-file`, rerun check 3, and continue. Do not block the run on it. Reviewer assignment is best-effort.

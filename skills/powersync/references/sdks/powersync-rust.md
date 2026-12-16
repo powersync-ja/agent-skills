@@ -2,7 +2,7 @@
 name: powersync-rust
 description: Setup, schema, CRUD, upload queue, checkpoint requests, and footguns for the PowerSync Rust SDK (beta).
 metadata:
-  tags: rust, cargo, powersync-rust, PowerSyncDatabase, BackendConnector, Authenticator, MutationUploader, resolve_credentials, invalidate_credentials, download_only, upload_only, fetch_credentials, upload_data, watch_statement, checkpoint, request_checkpoint, SyncOptions, PowerSyncEnvironment, tokio, smol, CheckpointError, crud_transactions
+  tags: rust, cargo, powersync-rust, PowerSyncDatabase, BackendConnector, Authenticator, MutationUploader, resolve_credentials, invalidate_credentials, download_only, upload_only, fetch_credentials, upload_data, watch_statement, checkpoint, request_checkpoint, SyncOptions, PowerSyncEnvironment, tauri, init_with_options, with_http_client, tokio, smol, CheckpointError, crud_transactions
 ---
 
 # PowerSync Rust SDK
@@ -124,7 +124,7 @@ db.connect(SyncOptions::new(
 )).await;
 ```
 
-In powersync 0.2.0 and later, `SyncOptions::new` takes the endpoint, an `Authenticator`, and a `MutationUploader`. If the project is on 0.1.x and still uses a single `BackendConnector`, `SyncOptions::new(my_backend_connector)` applies until it upgrades. For a read-only client, use `SyncOptions::download_only(endpoint, authenticator)`. For a client that only uploads, use `SyncOptions::upload_only`, which needs no endpoint or authenticator.
+In powersync 0.2.0 and later, `SyncOptions::new` takes the endpoint, an `Authenticator`, and a `MutationUploader`. If the project is on 0.1.x and still uses a single `BackendConnector`, `SyncOptions::new(my_backend_connector)` applies until it upgrades. For a read-only client, use `SyncOptions::download_only(endpoint, authenticator)`. For a client that only uploads, use `SyncOptions::upload_only(uploader)`, which needs no endpoint or authenticator. Uploaders must obtain backend credentials independently of download authentication. Connection modes are alternatives, not additive: pass the endpoint, authenticator, and uploader together for full sync.
 
 `connect()` is fire-and-forget. Do not await it expecting data to be ready. If you need to wait for the first sync, use `db.wait_for_first_sync().await`.
 
@@ -264,6 +264,24 @@ fn post_checkpoint_request<'a>(
     )
 }
 ```
+
+## Tauri: Custom HTTP Client
+
+If the app uses the `tauri_plugin_powersync` plugin and needs TLS options, timeouts, a proxy, or a user agent, build a `reqwest::Client` and call `init_with_options` instead of `init`. All databases opened through the plugin share the client.
+
+```rust
+let client = reqwest::Client::builder()
+    .user_agent("my-app")
+    .build()
+    .expect("could not build HTTP client");
+
+tauri::Builder::default()
+    .plugin(tauri_plugin_powersync::init_with_options(
+        tauri_plugin_powersync::PowerSyncOptions::default().with_http_client(client),
+    ))
+```
+
+If Android logs show `invalid peer certificate: Revoked` and sync retries with `Sync iteration failed, HTTP error`, the default TLS verifier is rejecting certificates without an OCSP responder (Let's Encrypt no longer includes one). Build the client with `ClientBuilder::tls_certs_only`, passing bundled root certificates (for example from the `webpki-root-certs` crate), then pass it to `with_http_client`.
 
 ## Logging
 

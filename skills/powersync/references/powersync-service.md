@@ -2,7 +2,7 @@
 name: powersync-service
 description: PowerSync Service configuration — self-hosting, Docker, Kubernetes, Helm, source database setup, bucket storage, authentication, and PowerSync Cloud
 metadata:
-  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, slot_failover, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, standby, disaster-recovery, failover
+  tags: exit_on_error, stats_read_preference, replication_batch_size, service, self-hosted, docker, postgresql, mongodb, documentdb, cosmosdb, mysql, mssql, convex, authentication, jwt, replication, configuration, private-endpoints, aurora, rds_replication, rds.logical_replication, privatelink, vpc, aws, kubernetes, helm, eks, prometheus_port, heartbeat_interval_seconds, snapshot_socket_timeout, slot_failover, healthcheck, migrations, disable_auto_migration, object_storage, s3, storage_version, storage_version_4, incremental_reprocessing, chunk_compaction_concurrency, concurrency_limit, standby, disaster-recovery, failover, mongodb_filter_expression, source_table_options, pre-filtering, listIndexes
 ---
 
 # PowerSync Service
@@ -564,6 +564,22 @@ If the operator is on the RU-based model, direct them to the [Microsoft migratio
 - **Documents at or above 15 MiB are dropped** with a logged error. This limit is more reachable on DocumentDB because every change event carries the full document. Large documents also replicate more slowly.
 - **Large initial snapshots may not complete on legacy storage.** On storage versions 1 and 2, PowerSync waits for the initial scan to finish before reading source changes. On a large or busy source, the earliest required changes can expire before the scan finishes, forcing PowerSync to start over. Use [storage version 4](https://docs.powersync.com/sync/advanced/storage-version-4), which reads new source changes while the initial snapshot runs.
 - **Do not drop `_powersync_checkpoints`** or delete its documents. Doing so disrupts replication.
+
+### MongoDB Replication Pre-filtering
+
+> Load this section only when the user wants to replicate a subset of a MongoDB collection (for example specific regions during a phased rollout). Available on Team and Enterprise plans of PowerSync Cloud and the Enterprise Self-Hosted Edition.
+
+If the user wants the Service to exclude MongoDB documents before they enter bucket storage, set `mongodb_filter_expression` per collection under `config.source_table_options` in the Sync Config. Pre-filters apply to the whole instance and are not client authorization: keep the Sync Streams query filters. Do not use pre-filtering on Azure DocumentDB.
+
+Requirements:
+
+- MongoDB 7.0 or later, with `post_images` set to `auto_configure` or `read_only` (not `off`).
+- Create an index on the filtered fields with `_id` as the final key and `collation: { locale: 'simple' }`, before deploying the Sync Config. Without it, initial replication can scan the whole collection.
+- Adding, changing, or removing a filter forces a full reprocess of all replicated collections.
+- If the filter has a top-level `$in` (or an `$and` with exactly one `$in`) of more than 50 values, Service 1.31.1 and later split initial replication into partitions of up to 50 values. This needs an index with the `$in` field followed by `_id` (plus any `$eq` fields of the `$and` first), not hidden, partial, or sparse, and the `listIndexes` privilege on the source database. The built-in `read` role includes `listIndexes`; if the Service uses a custom role, grant it explicitly.
+- If the `$in` list has more than 200 values and a requirement is missing, validation and a replication log warning report it, and initial replication continues without a split (queries can time out and stall replication). To confirm a split, look for `partition <i>/<N>` in the snapshot progress logs. `Restarting snapshot of <table>: <reason>` means the split decision changed and the collection is being copied again.
+
+For the full syntax, see [MongoDB Replication Pre-filtering](https://docs.powersync.com/sync/advanced/mongodb-replication-pre-filtering.md), consult only when the points above don't cover your case.
 
 ### MySQL Quick Start
 

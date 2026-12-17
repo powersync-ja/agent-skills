@@ -121,7 +121,7 @@ Look for: The `Authorization: Token <jwt>` header and the response status (`200`
 
 ## Use the Sync Diagnostics Client
 
-If the instance is on PowerSync Cloud, use the **Sync Test** view in the PowerSync Dashboard instead: it connects a browser client as a user ID (read as `auth.user_id()` in Sync Streams), accepts connection parameters, and shows DevTools for that client (synced rows, buckets, Sync Stream subscriptions, connection status). It signs in with a generated development token that contains only the user ID and requires the Development Tokens permission and development tokens enabled in Client Auth. If Sync Streams read other token claims, use the Sync Diagnostics Client below with a token from the auth provider. If the instance is self-hosted, use the Sync Diagnostics Client.
+If the instance is on PowerSync Cloud, use the **Sync Test** view in the PowerSync Dashboard instead: it connects a browser client as a user ID (read as `auth.user_id()` in Sync Streams), accepts connection parameters, and shows DevTools for that client (synced rows, buckets, Sync Stream subscriptions, connection status). It signs in with a generated development token and requires the Development Tokens permission and development tokens enabled in Client Auth. If Sync Streams read token claims besides the user ID, add them under **Auth Parameters**, either in Sync Test or when generating the token from the dashboard **Connect** button; with the CLI, pass `--claim` for each claim. If the instance is self-hosted, use the Sync Diagnostics Client.
 
 What it identifies: Whether the PowerSync Service is processing your sync rules correctly, what data is in each bucket for a given user, and whether parameter queries are resolving as expected.
 

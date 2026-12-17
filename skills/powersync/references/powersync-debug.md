@@ -268,13 +268,13 @@ See [Error Codes Reference](https://docs.powersync.com/debugging/error-codes.md#
 
 ## Diagnosing Sync Latency
 
-What it identifies: Which stage of the downstream pipeline is slow — source database to PowerSync Service (replication), or PowerSync Service to client (sync session).
+What it identifies: Which stage of the read path is slow — source database to PowerSync Service (replication), or PowerSync Service to client (sync session).
 
-Why: There is no single trace covering the full path. The upstream path (client write → backend API → source database) sits outside PowerSync; instrument your backend API directly for that leg. The downstream pipeline must be isolated per stage.
+Why: There is no single trace covering the full path. The write path (the client SDK uploading a mutation to your backend, your backend committing it to the source database) sits outside PowerSync; instrument your backend API directly for that leg. The read path must be isolated per stage.
 
-### Measuring End-to-End Downstream Latency
+### Measuring End-to-End Read Path Latency
 
-Put a timestamp in the data. When a row is written or updated in the source database, set a column to the current server time (e.g. `updated_at = NOW()`). On the client, compare that timestamp to the time the row appears in the local database. The difference measures source-commit to device-visible latency across both downstream stages combined.
+Put a timestamp in the data. When a row is written or updated in the source database, set a column to the current server time (e.g. `updated_at = NOW()`). On the client, compare that timestamp to the time the row appears in the local database. The difference measures source-commit to device-visible latency across both read path stages combined.
 
 ### Stage 1: Source Database to PowerSync Service
 

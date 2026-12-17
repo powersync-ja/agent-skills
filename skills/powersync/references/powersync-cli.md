@@ -2,7 +2,7 @@
 name: powersync-cli
 description: PowerSync CLI — managing and deploying PowerSync instances from the command line for Cloud and self-hosted setups
 metadata:
-  tags: cli, powersync, cloud, self-hosted, deploy, sync-config, schema, token, devops, docker, docker-compose
+  tags: cli, powersync, cloud, self-hosted, deploy, sync-config, schema, token, devops, docker, docker-compose, dashboard, self-hosted-dashboard
 ---
 
 # PowerSync CLI
@@ -344,10 +344,13 @@ powersync init self-hosted                    # creates powersync/ with service.
 powersync docker configure
 # Use --database external to connect to an existing source database
 # Use --storage external to use an existing storage database
+# Add --dashboard to run the Self-Hosted Dashboard in the stack (requires CLI 0.10.7+)
 
 # 3. Start the stack
 powersync docker start                        # docker compose up -d --wait
 ```
+
+If the operator wants a web UI for the self-hosted instance (health, Sync Streams editor, Sync Test), run `powersync docker configure --dashboard`. The CLI saves a generated `PS_DASHBOARD_TOKEN` in `docker/.env`, references it under `api.tokens` in `service.yaml`, and serves the dashboard at `http://localhost:8090` once `powersync docker start` runs. The dashboard requires PowerSync Service v1.27.1 or later and has no sign-in, so keep it bound to localhost or behind a private network or authenticating gateway.
 
 **After `powersync init self-hosted`:** Read the generated `powersync/service.yaml`. If the operator is connecting to an external database, prompt them for the connection URI and update the file. The `powersync docker configure` command will merge Docker-specific settings into `service.yaml` and write `cli.yaml`.
 

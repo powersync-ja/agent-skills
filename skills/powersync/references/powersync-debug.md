@@ -2,7 +2,7 @@
 name: powersync-debug
 description: PowerSync debugging and troubleshooting — sync status, JWT verification, PSYNC error codes, replication lag, and diagnostics tools
 metadata:
-  tags: debugging, troubleshooting, sync-status, jwt, psync-errors, replication-lag, ps-crud, diagnostics, sync-test, log-reference, close-reason, checkpoint, flushed, sync-stream-started, sync-stream-complete, sync_config_source, service.version
+  tags: debugging, troubleshooting, sync-status, jwt, psync-errors, replication-lag, ps-crud, diagnostics, sync-test, log-reference, close-reason, checkpoint, flushed, sync-stream-started, sync-stream-complete, sync_config_source, service.version, PSYNC_S1006, rust_evaluation
 ---
 
 # PowerSync Debug
@@ -255,6 +255,7 @@ Key codes to recognize at runtime:
 |------|-----------|--------|
 | `PSYNC_R2201` | Wildcard (`%`) used in a table or schema name for a connector that does not support it | Replace the wildcard with explicit table names; SQL Server requires every replicated table to be listed by name |
 | `PSYNC_S1005` | Storage version not supported | Caused by a service downgrade; upgrade the PowerSync Service to match the stored version |
+| `PSYNC_S1006` | `storage.rust_evaluation: force` is set but Rust evaluation is not possible (source is not MongoDB, incompatible storage version or Sync Config, or the Rust addon is not loaded) | Remove `rust_evaluation` or set it to `disable` to process rows in JavaScript again |
 | `PSYNC_S1146` | Replication slot invalidated (`wal_status = 'lost'`) | Use the recovery steps in [Replication Lag Debugging (Postgres)](#replication-lag-debugging-postgres) |
 | `PSYNC_S1147` | Postgres: `slot_failover` is enabled but the source does not support it (older than Postgres 17, or logical replication failover not configured) | Remove `slot_failover` from the connection config unless `synchronized_standby_slots` is configured |
 | `PSYNC_S1601` | MSSQL: CDC capture instance the deployment was pinned to has been dropped | Deploy an updated Sync Config; re-enabling CDC alone is not enough because the new capture instance has a different object ID and the existing replication process will not adopt it |

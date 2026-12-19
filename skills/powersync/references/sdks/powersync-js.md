@@ -425,11 +425,14 @@ useQuery<RowType>(
     throttleMs?: number,
     runQueryOnce?: boolean,
     streams?: QuerySyncStreamOptions[],
+    active?: boolean,
   }
 ): { data, isLoading, isFetching, fetchReason, error }
 ```
 
-For `@powersync/react` 2.1.0 or later, if `isFetching` is true, read `fetchReason` to tell why: `'initial'`, `'refresh'` (after `refresh()` on a `runQueryOnce` query), `'tables-changed'`, or `'settings-changed'`. For `'settings-changed'` (SQL, parameters, or options changed), `data` still holds the previous query's rows until the new query returns its first result.
+For `@powersync/react` 2.1.0 or later, if `isFetching` is true, read `fetchReason` to tell why: `'initial'`, `'refresh'` (after `refresh()` on a `runQueryOnce` query), `'reactivated'`, `'tables-changed'`, or `'settings-changed'`. For `'settings-changed'` (SQL, parameters, or options changed), `data` still holds the previous query's rows until the new query returns its first result.
+
+If a query's UI isn't visible (for example a background screen), set `active: false` in the `useQuery` options (`@powersync/react` 2.3.0 or later). The query keeps the last `data` and stops compiling, running, and watching until `active` is `true` again. `active` is `true` by default.
 
 Parameters are compared by `JSON.stringify` value, not by reference — so `[userId]` across renders are considered equal even as different array instances.
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.8](https://github.com/powersync-ja/agent-skills/compare/v1.6.7...v1.6.8) (2026-12-21)
+
+
+### Bug Fixes
+
+* Managed Tables & .NET Compatibility ([a7163da](https://github.com/powersync-ja/agent-skills/commit/a7163da41d094e1c69794d0f41f02280401bf1eb))
+* sync from docs, add dev token claim guidance to Sync Test (powersync-docs [#827](https://github.com/powersync-ja/agent-skills/issues/827)) ([66430cf](https://github.com/powersync-ja/agent-skills/commit/66430cfe31dad47e06223161c061ad58292daea5))
+* sync from docs, add dev token claim guidance to Sync Test (powersync-docs [#827](https://github.com/powersync-ja/agent-skills/issues/827)) ([3ad1c40](https://github.com/powersync-ja/agent-skills/commit/3ad1c40a49bc5284023ff921e00f295f26889583))
+* sync from docs, move managed tables to their own reference and mark .NET unsupported ([44a3dcb](https://github.com/powersync-ja/agent-skills/commit/44a3dcbe0360f49f3305a8e38cfca0af27c05b62))
+* sync from docs, point metric catalog link to Monitoring page (powersync-docs [#647](https://github.com/powersync-ja/agent-skills/issues/647)) ([1043068](https://github.com/powersync-ja/agent-skills/commit/10430682c16fa3d875fdb26305d510bd9472c8d3))
+* sync from docs, raise MongoDB minimum version to 7.0 (powersync-docs [#769](https://github.com/powersync-ja/agent-skills/issues/769)) ([f139f3e](https://github.com/powersync-ja/agent-skills/commit/f139f3e2bd0b644be74a3531f3d3066395e6de55))
+* sync from docs, update Safari VFS guidance (powersync-docs [#775](https://github.com/powersync-ja/agent-skills/issues/775)) ([38da041](https://github.com/powersync-ja/agent-skills/commit/38da0415c8c7f00c75edb269e69cbad1772ef5ce))
+
 ## [1.6.7](https://github.com/powersync-ja/agent-skills/compare/v1.6.6...v1.6.7) (2026-12-01)
 
 

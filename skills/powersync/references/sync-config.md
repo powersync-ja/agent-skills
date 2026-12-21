@@ -643,6 +643,7 @@ data:
 - Comparison: `=`, `!=`, `<`, `>`, `<=`, `>=`
 - Logical: `AND`, `OR`, `NOT`, `IS`, `IS NOT`
 - Arithmetic: `+`, `-`, `*`, `/`, `%`
+- Bitwise: `&`, `|`, `<<`, `>>`. Bitwise operators and `%` need PowerSync Service v1.32.1+
 - String: `||` (concatenation)
 - Null: `IS NULL`, `IS NOT NULL`
 

@@ -475,7 +475,7 @@ If the operator's source database version is below the minimum, advise them to u
 | PostgreSQL | 11+ |
 | MongoDB | 7.0+ (Service 1.28.2 is the last version that supports 6.0) |
 | MySQL | 5.7+ |
-| SQL Server | 2019+ (15.0+), or Azure SQL Database |
+| SQL Server | 2019+ (15.0+), or Azure SQL Database. Express and Web editions have no CDC and cannot be replicated |
 | Convex | — (alpha) |
 
 ### PostgreSQL Quick Start
@@ -588,6 +588,13 @@ If Sync Streams use tables from other databases on the same server (prefixed wit
 
 ### SQL Server (MSSQL) Quick Start
 
+Before running the script, check these requirements with the operator:
+
+- Enabling CDC needs `sysadmin` (`db_owner` on Azure SQL Database). This is a one-time step; PowerSync then connects as `powersync_user`.
+- If SQL Server Agent is stopped, enabling CDC still succeeds but the change tables stay empty and PowerSync receives no changes. In the official SQL Server Docker image, set `MSSQL_AGENT_ENABLED=true`. Azure SQL Database manages the CDC jobs itself.
+- If delayed durability is not `DISABLED`, CDC cannot be enabled. Check with `SELECT delayed_durability_desc FROM sys.databases WHERE name = '<YOUR_DATABASE_NAME>';`.
+- If the capture job stops or falls behind, the transaction log grows because SQL Server cannot free log space until the job processes it. Tell the operator to monitor log growth.
+
 ```sql
 -- 1. Enable CDC at database level
 USE [YourDatabase];
@@ -598,11 +605,13 @@ CREATE LOGIN powersync_user WITH PASSWORD = 'YOUR_GENERATED_PASSWORD', CHECK_POL
 CREATE USER powersync_user FOR LOGIN powersync_user;
 
 -- 3. Grant permissions
+-- SQL Server 2022+ (not Azure SQL): grant VIEW SERVER PERFORMANCE STATE
+-- SQL Server 2019: grant VIEW SERVER STATE instead, and skip the VIEW DATABASE PERFORMANCE STATE grant below
 USE [master];
 GRANT VIEW SERVER PERFORMANCE STATE TO powersync_user;
 
 USE [YourDatabase];
-GRANT VIEW DATABASE PERFORMANCE STATE TO powersync_user;
+GRANT VIEW DATABASE PERFORMANCE STATE TO powersync_user;  -- SQL Server 2022+ and Azure SQL
 ALTER ROLE db_datareader ADD MEMBER powersync_user;
 ALTER ROLE cdc_reader ADD MEMBER powersync_user;
 
@@ -640,6 +649,9 @@ When writing Sync Streams for a SQL Server source, apply these rules:
 - **No wildcard table names.** Every replicated table must be listed by name. Wildcard table names (`%`) are not supported; using one raises `PSYNC_R2201`.
 - **Every listed table must exist and have CDC enabled before replication starts.** A configured table that is unavailable or not CDC-enabled stops replication with `PSYNC_S1602`.
 - **Schema changes are not adopted automatically.** Each Sync Config deployment pins to the CDC capture instances that existed when it started. To adopt a schema change, deploy an updated Sync Config. See [SQL Server Schema Change Workflows](https://docs.powersync.com/maintenance-ops/implementing-schema-changes#sql-server-specifics) for step-by-step procedures.
+- **Views cannot be replicated.** CDC captures only tables. A view in Sync Streams stops replication with `PSYNC_S1602`; sync the underlying tables instead.
+- **Do not sync computed columns.** CDC records them as `NULL`, so the initial snapshot has the real value but every later insert or update replicates `NULL`. Leave them out of Sync Streams, or write the value to a normal column.
+- **Prefer a single-column primary key.** Those tables are snapshotted in resumable batches; tables with composite or no primary key are copied in one pass and restart from the beginning if the Service restarts mid-copy.
 - **If a pinned capture instance is removed**, replication stops with `PSYNC_S1601`. Re-enabling CDC creates a new capture instance with a different object ID; a Sync Config redeployment is required before replication resumes.
 
 ### Convex Quick Start

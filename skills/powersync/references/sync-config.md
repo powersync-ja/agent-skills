@@ -507,6 +507,8 @@ When a schema change breaks older app versions still in use (for example, renami
 
 If the affected stream is manually subscribed (no `auto_subscribe: true`), prefer versioning by stream name. Define a new stream alongside the old one. New app versions subscribe to the new stream by name; older versions continue subscribing to the old stream. Remove the old stream once those versions are no longer in use.
 
+If the schema change also affects writes, keep the write endpoint accepting the old shape until those versions are gone, because queued offline writes can arrive late.
+
 ```yaml
 streams:
   # Old stream, kept for backward compatibility.

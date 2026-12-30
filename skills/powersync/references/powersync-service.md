@@ -586,6 +586,11 @@ FLUSH PRIVILEGES;
 
 If Sync Streams use tables from other databases on the same server (prefixed with the database name), grant `SELECT` on each of those databases too. Without it, initial replication skips their tables and replication later stops with `Insufficient permissions to access [<database>.<table>]`. If you limit the binlog (`binlog-do-db`), keep every database your Sync Streams use in it, otherwise their tables stop updating after initial replication.
 
+Type and ID rules for MySQL sources:
+
+- If the client creates rows, store the UUID primary key as `CHAR(36)`. The Service removes binary values from synced rows, so a `BINARY(16)` key does not sync as a usable `id`.
+- `decimal` and `numeric` columns sync as `real` (double precision), so values with more than about 15 significant digits lose precision. `datetime` values are treated as UTC, and `year` syncs as `integer`.
+
 ### SQL Server (MSSQL) Quick Start
 
 ```sql
@@ -641,6 +646,8 @@ When writing Sync Streams for a SQL Server source, apply these rules:
 - **Every listed table must exist and have CDC enabled before replication starts.** A configured table that is unavailable or not CDC-enabled stops replication with `PSYNC_S1602`.
 - **Schema changes are not adopted automatically.** Each Sync Config deployment pins to the CDC capture instances that existed when it started. To adopt a schema change, deploy an updated Sync Config. See [SQL Server Schema Change Workflows](https://docs.powersync.com/maintenance-ops/implementing-schema-changes#sql-server-specifics) for step-by-step procedures.
 - **If a pinned capture instance is removed**, replication stops with `PSYNC_S1601`. Re-enabling CDC creates a new capture instance with a different object ID; a Sync Config redeployment is required before replication resumes.
+
+If a SQL Server table has `decimal`, `numeric`, `money`, or `smallmoney` columns, expect them to sync as `real` (double precision), so values with more than about 15 significant digits lose precision.
 
 ### Convex Quick Start
 

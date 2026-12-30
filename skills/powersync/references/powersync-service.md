@@ -272,6 +272,8 @@ storage:
 
 Set this to pin a storage version, prepare for a Service downgrade, or delay a storage format upgrade.
 
+If `config.storage_version` is unset, an existing Sync Config moves to the default only on its next deployment or when the user runs Reprocess in the Dashboard; upgrading the Service alone does not change it. If a PowerSync Cloud instance is still on storage version 2, a deployment or Reprocess temporarily raises data hosted, because the previous and new data both count until the previous data is deleted, and billing uses the peak in the billing cycle. On storage version 4, only the active data counts.
+
 #### MongoDB Storage: `stats_read_preference`
 
 If the user asks about read preference for MongoDB storage statistics, set `storage.stats_read_preference` to `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred`, or `nearest`. It applies to collection storage statistics reads. If unset, MongoDB driver defaults are used. Available since Service 1.28.2. Most self-hosted deployments do not need it.

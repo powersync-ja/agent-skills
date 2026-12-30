@@ -200,6 +200,12 @@ If the operator asks how PowerSync resolves write conflicts, do not describe a b
 | Transient error (DB down)      | 5xx                              | PowerSync retries with backoff                                      |
 | Auth error / permanent failure | 4xx                              | **Blocks the queue permanently** — never return 4xx for data errors |
 
+Write-path edge cases:
+
+- If a write is rejected or applied in a modified form, the client replaces the local change with the synced result and the user loses that change.
+- If the write endpoint applies a change but none of the user's Sync Streams include that row, the client removes it from the local database (it stays in the source database). Make sure each user's streams include the rows they can write.
+- If the source schema changes (renames or type changes), keep the endpoint able to handle writes in the old shape until older app versions are gone. Devices upload queued writes whenever they reconnect, including writes made offline before the change.
+
 ### CrudEntry Format (What the Client Sends)
 
 Each operation in the upload queue has this shape:

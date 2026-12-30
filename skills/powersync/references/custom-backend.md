@@ -51,7 +51,7 @@ Key rule: **client writes never go through PowerSync**. The upload queue sends w
 
 Write endpoint rules (see Write Path Concepts):
 
-- If the app uses JWTs, verify the same JWT that `fetchCredentials()` returns in the write endpoint, and accept the audience your PowerSync instance uses. PowerSync does not authenticate or authorize writes.
+- If the app uses JWTs, verify the same JWT that `resolveCredentials()` returns in the write endpoint, and accept the audience your PowerSync instance uses. PowerSync does not authenticate or authorize writes.
 - Store each write in the source database before responding. If writes must be applied asynchronously, use Custom Write Checkpoints instead of queueing silently.
 - Make writes safe to repeat: a retry resends the whole transaction, including changes already applied.
 - For a write that will never be applied, return a 2xx with the reason (optionally store it in a dead-letter table) so `uploadData()` calls `complete()`; throw only for retryable errors.
